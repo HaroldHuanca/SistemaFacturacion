@@ -1,6 +1,8 @@
 # Estado del proyecto
 
-La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+El registro de lectores USB busca el almacén principal activo y asigna el operador y el permiso al dispositivo. La prueba de registro cubre lectores permitidos y teclados inactivos. Queda pendiente comprobar la captura física del f219 con permiso de lectura en Linux.
+
+El [informe del piloto](INFORME_PILOTO_LINUX_MINT.md) detalla las correcciones locales y los pasos pendientes para validar una instalación desde cero. La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
 
 La caja emite un aviso cuando el producto no se encuentra. Se pueden registrar voces Piper locales adicionales desde un archivo de configuración. [Interfaz de caja](INTERFAZ_CAJA.md).
 

@@ -59,7 +59,7 @@ class DispositivosLinuxController
 
         $operador = $request->user()->id;
         $id = DB::transaction(function () use ($datos, $candidato, $operador) {
-            $almacen = DB::table('tbl_almacenes')->where(['activo' => $candidato['permitido'], 'id_usuario' => $operador, 'nombre' => 'Tienda principal'])->lockForUpdate()->first();
+            $almacen = DB::table('tbl_almacenes')->where(['activo' => true, 'nombre' => 'Tienda principal'])->lockForUpdate()->first();
             abort_unless($almacen, 409, 'Configura el almacén principal.');
             $vinculado = DB::table('tbl_lectores_linux')->where('huella', $datos['huella'])->value('id_lector');
             abort_if($vinculado, 409, 'Este dispositivo ya está vinculado. Usa su ficha para activarlo.');
