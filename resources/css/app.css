@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@layer components {
+    .access-input {
+        @apply block w-full rounded-lg border border-slate-400 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-blue-700;
+    }
+
+    .access-button {
+        @apply rounded-lg bg-slate-900 px-4 py-2 font-medium text-white disabled:opacity-50;
+    }
+}
+
+.caja-layout { background: #f3f6f8; }
+.caja-sidebar { background: #102632; color: #e1eaf0; padding: 1.25rem .9rem; }
+.caja-brand { display: flex; align-items: center; gap: .65rem; padding: .5rem .7rem; font-weight: 700; font-size: 1.15rem; color: white; }
+.caja-brand svg { color: #5eead4; }
+.caja-nav-link { display: flex; align-items: center; gap: .65rem; padding: .65rem .7rem; border-radius: .5rem; font-size: .875rem; }
+.caja-nav-link:hover { background: #223d4b; }
+.caja-nav-link[aria-current="page"] { background: #c6f2e9; color: #0e3e3a; font-weight: 700; }
+.caja-nav-sub { margin-left: 1rem; }
+.caja-header { position: sticky; top: 0; z-index: 10; min-height: 3.75rem; padding: .6rem 1.25rem; display: flex; align-items: center; gap: .75rem; background: white; border-bottom: 1px solid #dce5eb; }
+.caja-menu { display: inline-flex; align-items: center; padding: .35rem; }
+.caja-layout main { padding-top: 1.5rem; }
+@media (max-width: 767px) {
+    .caja-sidebar { display: none; }
+    .caja-sidebar-visible { display: block; }
+}
+@media (min-width: 768px) {
+    .caja-layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); }
+    .caja-sidebar { position: sticky; top: 0; height: 100dvh; overflow: auto; }
+    .caja-menu { display: none; }
+}
+.caja-bar { position: fixed; bottom: .75rem; left: .75rem; right: .75rem; margin-inline: auto; max-width: 58rem; }
+@media (min-width: 768px) { .caja-bar { left: 14.25rem; } }

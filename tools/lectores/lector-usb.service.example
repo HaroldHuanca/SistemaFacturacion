@@ -1,0 +1,20 @@
+[Unit]
+Description=Adaptador USB de caja
+After=network.target
+
+[Service]
+Type=simple
+User=USUARIO_DE_SERVICIO
+WorkingDirectory=/opt/tienda
+EnvironmentFile=/etc/tienda/lector-usb.env
+ExecStart=/opt/tienda/.venv-lectores/bin/python /opt/tienda/tools/lectores/capturar.py --puerto 8000
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=8
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

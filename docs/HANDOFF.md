@@ -1,0 +1,45 @@
+# Continuación del proyecto
+
+La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+
+La caja emite un aviso cuando el producto no se encuentra. Se pueden registrar voces Piper locales adicionales desde un archivo de configuración. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+El encabezado permite probar las voces locales y un administrador puede elegir la voz de toda la caja. Los anuncios nuevos pueden sonar simultáneamente. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+El script de despliegue del negocio puede ejecutar `php artisan tienda:iniciar` en segundo plano. Este comando incluye la voz de caja, que necesita acceso a una salida de audio desde la cuenta de servicio. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+En el próximo piloto de caja, comprobar que el buscador conserva el foco al agregar una línea desde el teclado, con el ratón o con un lector reservado. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+**Caja USB rápida.** Laravel registra una venta individual pendiente por cada presentación activa escaneada con el lector libre, con independencia de la pantalla web. Para lectores existentes, verificar la atribución del operador antes del piloto. Al cambiar de pantalla por un enlace en la misma pestaña, la navegación espera la liberación del lector. [Lectores USB](LECTORES_USB.md).
+
+El lector dedicado se identifica como `f219`. En desarrollo, iniciar Laravel y el adaptador con `php artisan tienda:iniciar`. Autorizar únicamente la ruta del lector dedicado en `LECTORES_TECLADOS_PERMITIDOS`. El gestor permite registrar el teclado de trabajo como inactivo. [Lectores USB](LECTORES_USB.md).
+
+Tras el reinicio operativo, registrar ventas nuevas para probar la selección y **Pago recibido**. Para el piloto USB, ejecutar `capturar.py --listar` antes y después de desconectar el lector. Configurar el token y arrancar el adaptador antes de abrir el gestor web. [Piloto USB](LECTORES_USB.md).
+
+Leer [arquitectura](ARQUITECTURA.md), [estado](ESTADO_PROYECTO.md), [validación V3](VALIDACION_V3.md) y [roadmap](ROADMAP.md). El documento original de reglas está en `docs/database/tiendadb_v3_reglas.md`; esa ruta difiere de la prevista en AGENTS.md.
+
+Para habilitar el acceso web, seguir [ACCESO_WEB.md](ACCESO_WEB.md). El esquema habitual conecta y el historial de Laravel incluye la migración de acceso.
+
+## Arranque
+
+Con Composer local y las variables de desarrollo ya configuradas, ejecutar:
+
+```sh
+composer install
+npm ci
+npm run build
+php artisan test
+APP_DEBUG=false php artisan tienda:iniciar
+```
+
+La portada está en `http://127.0.0.1:8000/` y consulta `/api/v1/health`. Habilitar `pdo_mysql` solo una vez si ya figura en `php -m`. Si se crea otro entorno, usar `.env.example` como plantilla. Los comandos de arranque no ejecutan migraciones.
+
+## Comprobaciones de la fase
+
+`git status`, `git ls-files`, `git check-ignore`, `php -m`, consultas PDO de solo lectura, instalación mediante Composer en directorio temporal, `check-platform-reqs`, `npm ls`, `npm run build`, `php artisan test`, `curl` local e importación por socket privado con `mariadb`. Las pruebas SQL usaron datos ficticios en una instancia temporal y no forman parte de la suite SQLite.
+
+El paso operativo pendiente es crear el primer administrador y confirmar el flujo desde el navegador. El catálogo legacy está disponible en [Productos](PRODUCTOS.md). El corte de [inventario y movimientos](INVENTARIO.md) ya permite consultar y ajustar los saldos. La [venta individual en efectivo](VENTAS_INDIVIDUALES.md) se registra pendiente y permite confirmar el cobro por separado. La anulación total auditada está disponible tras la devolución completa del efectivo. Las devoluciones parciales requieren un flujo propio. [Compras](COMPRAS.md) ya registra borradores, entradas y bonificaciones. El costo con descuentos o bonificaciones se calcula sobre unidades pagadas. Los [catálogos de clientes y proveedores](CLIENTES_PROVEEDORES.md) están disponibles. **Pago recibido** ya confirma filas pendientes en conjunto desde la web. [Interfaz de caja](INTERFAZ_CAJA.md). Sigue el registro comercial directo, la asignación de lectores físicos y la integración fiscal. Los archivos históricos se mantienen fuera de Git.
+
+Continuar con el [plan de caja](PLAN_CAJA.md). El gestor detecta y vincula lectores con un adaptador Linux. El siguiente piloto requiere hardware y autorización para configurar los permisos puntuales y el servicio. [Lectores USB](LECTORES_USB.md). B001 y F001 están disponibles en la simulación. El emisor y las series reales se configurarán en el corte de facturación.
+
+El cierre interno ya está disponible en **Historial de ventas**. El siguiente corte debe definir la emisión de la venta directa y la conciliación fiscal asíncrona de ventas que requieren comprobante. [Plan de caja](PLAN_CAJA.md).

@@ -1,0 +1,25 @@
+{
+  "name": "sistema-facturacion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.9",
+    "decimal.js": "^10.6.0",
+    "lucide-vue-next": "^1.0.0",
+    "sweetalert2": "^11.26.26",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "laravel-vite-plugin": "^3.2.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9",
+    "vite": "^8.4.1",
+    "vue-tsc": "^3.4.0"
+  }
+}

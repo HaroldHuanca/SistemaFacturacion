@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class ProductCatalogTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = '/api/v1/productos';
+
+    public function test_guest_cannot_read_and_seller_cannot_write_catalog(): void
+    {
+        $this->get('/productos')->assertRedirect('/acceso');
+        $this->getJson(self::URL)->assertUnauthorized();
+        $this->actingAs($this->user(User::VENDEDOR));
+        $this->withoutVite()->get('/productos')->assertOk()->assertSee('id="productos"', false);
+        $this->getJson(self::URL)->assertOk();
+        $this->getJson(self::URL.'/catalogos')->assertOk()->assertJsonCount(3, 'unidades');
+        $this->postJson(self::URL, [])->assertForbidden();
+        $this->putJson(self::URL.'/1', [])->assertForbidden();
+    }
+
+    public function test_administrator_creates_searches_and_updates_multiple_presentations(): void
+    {
+        $this->actingAs($this->user(User::ADMINISTRADOR));
+        $draft = $this->draft();
+        $draft['presentaciones'][] = [
+            'nombre' => 'Media unidad',
+            'codigo_barras' => 'CAJA-X',
+            'factor_conversion' => '0.125',
+            'precio_venta' => '0.0050',
+            'activo' => true,
+        ];
+
+        $created = $this->postJson(self::URL, $draft)->assertCreated()
+            ->assertJsonCount(2, 'presentaciones')
+            ->assertJsonPath('presentaciones.1.factor_conversion', '0.125')
+            ->assertJsonPath('presentaciones.1.precio_venta', '0.0050')
+            ->json();
+
+        foreach (['ficticio', 'CAJA-X', '00012', 'INT-X'] as $query) {
+            $this->getJson(self::URL.'?q='.$query)
+                ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $created['id']);
+        }
+        $this->getJson(self::URL.'?q=%25')->assertOk()->assertJsonPath('total', 0);
+
+        DB::table('tbl_productos')->where('id', $created['id'])->update(['precio_compra' => '1.2000']);
+        $draft['precio_compra'] = '99.0000';
+        $draft['activo'] = false;
+        $draft['presentaciones'] = [[
+            ...$draft['presentaciones'][0],
+            'id' => $created['presentaciones'][0]['id'],
+            'activo' => false,
+        ]];
+        $this->putJson(self::URL.'/'.$created['id'], $draft)->assertOk()
+            ->assertJsonPath('activo', false)
+            ->assertJsonPath('precio_compra', '1.2000')
+            ->assertJsonCount(2, 'presentaciones')
+            ->assertJsonPath('presentaciones.0.activo', false);
+
+        $seller = new User(['nombre_usuario' => 'vendedor_fixture', 'contrasena' => 'clave-ficticia-123']);
+        $seller->save();
+        $this->deleteJson('/api/v1/sesion')->assertOk();
+        $this->actingAs($seller)->getJson(self::URL.'/'.$created['id'])->assertOk()
+            ->assertJsonMissingPath('precio_compra')->assertJsonMissingPath('fecha_ultimo_costo');
+    }
+
+    public function test_invalid_decimals_duplicate_codes_and_foreign_presentations_do_not_change_catalog(): void
+    {
+        $this->actingAs($this->user(User::ADMINISTRADOR));
+        $draft = $this->draft();
+        $first = $this->postJson(self::URL, $draft)->assertCreated()->json();
+
+        $second = $this->draft('SEGUNDO', 'ALT-2');
+        $second['presentaciones'][0]['factor_conversion'] = '0.0001';
+        $second['presentaciones'][0]['precio_venta'] = '1.12345';
+        $this->postJson(self::URL, $second)->assertUnprocessable()
+            ->assertJsonValidationErrors(['presentaciones.0.factor_conversion', 'presentaciones.0.precio_venta']);
+
+        $duplicate = $this->draft('SEGUNDO');
+        $this->postJson(self::URL, $duplicate)->assertUnprocessable();
+        $this->assertDatabaseCount('tbl_productos', 1);
+
+        $second = $this->draft('SEGUNDO', 'ALT-2');
+        $otherId = $this->postJson(self::URL, $second)->assertCreated()->json('presentaciones.0.id');
+        $draft['descripcion'] = 'Cambio descartado';
+        $draft['presentaciones'][0]['id'] = $otherId;
+        $this->putJson(self::URL.'/'.$first['id'], $draft)->assertUnprocessable()
+            ->assertJsonValidationErrors('presentaciones.0.id');
+        $this->assertDatabaseHas('tbl_productos', ['id' => $first['id'], 'descripcion' => 'Producto ficticio']);
+
+        $draft = $this->draft();
+        $draft['id_unidad'] = 3;
+        $this->putJson(self::URL.'/'.$first['id'], $draft)->assertUnprocessable()
+            ->assertJsonValidationErrors('id_unidad');
+    }
+
+    private function user(int $role): User
+    {
+        $user = new User(['nombre_usuario' => 'fixture_catalogo', 'contrasena' => 'clave-ficticia-123']);
+        $user->rol = $role;
+        $user->save();
+
+        return $user;
+    }
+
+    private function draft(string $internal = 'INT-X', string $barcode = '00012'): array
+    {
+        return [
+            'descripcion' => 'Producto ficticio',
+            'codigo_interno' => $internal,
+            'id_unidad' => 2,
+            'id_categoria' => DB::table('tbl_categorias')->first()?->id
+                ?? DB::table('tbl_categorias')->insertGetId(['nombre' => 'Categoría ficticia']),
+            'afectacion' => 4,
+            'activo' => true,
+            'presentaciones' => [[
+                'nombre' => 'Bolsa',
+                'codigo_barras' => $barcode,
+                'factor_conversion' => '1.000',
+                'precio_venta' => '2.3456',
+                'activo' => true,
+            ]],
+        ];
+    }
+}

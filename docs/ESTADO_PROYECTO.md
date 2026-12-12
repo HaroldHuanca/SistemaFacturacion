@@ -1,0 +1,56 @@
+# Estado del proyecto
+
+La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+
+La caja emite un aviso cuando el producto no se encuentra. Se pueden registrar voces Piper locales adicionales desde un archivo de configuración. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+El encabezado permite probar las voces locales y un administrador puede elegir la voz de toda la caja. Los anuncios nuevos pueden sonar simultáneamente. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+La voz de caja usa la voz femenina Daniela de Piper, con acento rioplatense y bordes de audio suavizados, con importes expresados como «un sol» o «un céntimo». Se ejecuta en el servidor y anuncia las ventas individuales nuevas, incluso con el navegador cerrado. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+El arranque de desarrollo con `php artisan tienda:iniciar` supervisa Laravel y el adaptador USB desde un solo proceso. [Lectores USB](LECTORES_USB.md).
+
+El buscador de productos recupera el foco después de agregar líneas en caja o compras y después de guardar fichas del catálogo. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+**Caja USB rápida.** Laravel registra una venta individual pendiente por cada presentación activa escaneada con el lector libre, con independencia de la pantalla web. Para lectores existentes, verificar la atribución del operador antes del piloto. Al cambiar de pantalla por un enlace en la misma pestaña, la navegación espera la liberación del lector. [Lectores USB](LECTORES_USB.md).
+
+El lector dedicado se identifica como `f219`. En desarrollo, arrancar el adaptador con `php artisan lectores:adaptador` y autorizar únicamente la ruta del lector dedicado. El gestor permite registrar el teclado de trabajo como inactivo. [Lectores USB](LECTORES_USB.md).
+
+**Selección y reinicio de caja.** La API indica qué ventas de la fecha comercial de Lima pueden marcarse y la interfaz suma sus importes. Se vaciaron ventas, ventas individuales, compras y dependencias operativas en el entorno solicitado. Se conciliaron 11 existencias y se conservaron los 1 077 movimientos de apertura, los costos vigentes y la numeración de series. Hay una copia privada previa en `backups/`. El adaptador en modo de solo lectura detectó dos teclados USB. [Lectores USB](LECTORES_USB.md).
+
+**Cierre interno de caja implementado.** Las nuevas capturas y cobros se registran antes de crear cabeceras. El cierre agrupa operaciones cobradas, conserva sobrantes de menos de S/ 30 y mantiene la trazabilidad. Se preservaron las ventas históricas. Los lotes internos están excluidos del envío fiscal. [Plan de caja](PLAN_CAJA.md).
+
+**Revisión de caja y lectores.** Historial desde las cabeceras de `tbl_ventas`, alta directa de líneas con bonificación en el detalle de compra y búsqueda de Productos verificada en Chrome. El gestor Linux detecta candidatos y vincula lectores mediante una huella persistente. El piloto físico y la instalación del servicio están pendientes. [Lectores USB](LECTORES_USB.md).
+
+**Caja y lectores.** Se añadieron sugerencias, estados visibles, historiales, selección de series y reserva de lectores. La venta directa continúa en simulación. Las lecturas sin reserva esperan confirmación. El adaptador USB requiere una prueba con hardware. B001 y F001 están disponibles en simulación sin configurar el emisor. [Plan de caja](PLAN_CAJA.md).
+
+**Interfaz de caja actualizada.** Navegación común, cobro por selección, calculadora de compras, búsqueda por código y filtros de terceros. Se aplicaron las migraciones de cobro agrupado y registros habituales. La pantalla de Ventas simula el comprobante. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+**Catálogos de clientes y proveedores disponibles.** Incluyen alta, búsqueda y administración de registros activos. Compras reutiliza el alta de proveedores. Se conservaron las tablas V3 existentes y las pruebas con escritura usaron datos ficticios. [Clientes y proveedores](CLIENTES_PROVEEDORES.md).
+
+**Corte 5 — Compras y recepción implementadas.** Los administradores pueden registrar proveedores y borradores, confirmar recepciones y calcular el último costo sobre las unidades pagadas. En el esquema habitual se registró la migración sobre las tablas V3 existentes. Las recepciones de prueba se ejecutaron en MariaDB aislada. [Compras](COMPRAS.md).
+
+**Corte 4 — Ventas individuales pendientes y confirmación separada de efectivo implementadas.** La caja web está habilitada en el esquema habitual. Las pruebas con escritura se ejecutaron en MariaDB aislada, con registros ficticios. La anulación total está habilitada para administradores tras confirmar la devolución completa del efectivo. Se verificaron el reverso de inventario, la auditoría y la concurrencia en MariaDB aislada. [Ventas individuales](VENTAS_INDIVIDUALES.md).
+
+**Corte 3 — Inventario implementado.** Consulta de existencias, historial y ajustes auditados por administrador. Se verificaron cantidades fraccionarias, stock negativo y conflicto entre dos ajustes concurrentes en MariaDB aislada. El esquema habitual conserva sus 1 077 saldos sintéticos y movimientos de apertura. [Inventario](INVENTARIO.md).
+
+**Corte 2 — Productos implementado.** Pantalla en `/productos` con búsqueda, ficha y edición de productos y presentaciones. El catálogo habitual conserva sus 1 077 productos y la migración de catálogo figura aplicada. Las pruebas de escritura usaron datos ficticios en SQLite y MariaDB aislada. [Productos](PRODUCTOS.md).
+
+**Corte 1 — Acceso web implementado y probado en MariaDB aislada.** Incluye sesión por nombre de usuario, roles V3, alta local del primer administrador y gestión de vendedores en `/acceso`. Por HTTP se verificaron CSRF, permisos, desactivación, restablecimiento, cierre y caducidad tras simular 31 minutos de inactividad. La suite automatizada cubre el bloqueo tras cinco fallos y suma 9 pruebas y 63 aserciones. TypeScript y Vite compilaron.
+
+En el esquema habitual ya estaban importadas las 37 tablas V3. Se verificó la equivalencia de las tablas de acceso y se registró la migración en el lote 1. `php artisan migrate` confirmó que no hay migraciones pendientes. La portada de acceso y sus activos respondieron 200, el endpoint de salud devolvió `ok` y la consulta de sesión sin autenticar devolvió 401. Falta crear el administrador inicial en el entorno habitual. [Puesta en marcha y contrato de acceso](ACCESO_WEB.md).
+
+## Carga inicial del catálogo
+
+Se incorporaron 24 categorías, 1 077 productos, 1 077 presentaciones y el mismo número de saldos y movimientos de apertura a `tiendadb_v3`. La carga usó una transacción, ensayada en MariaDB aislada con dos productos ficticios. La conciliación posterior por SQL confirmó los 1 077 saldos de 100 con mínimo 50 y sus movimientos. Estos saldos son sintéticos y requieren un conteo físico antes del uso comercial.
+
+## Registro de Fase 0
+
+**Fase 0 verificada en entorno aislado.** Laravel y Vue compilan y sirven la portada y GET `/api/v1/health`. La conexión de la aplicación a MariaDB aislada devolvió 200; la configuración habitual devolvió 503. El servidor habitual autenticó las credenciales y respondió a `SELECT VERSION()`, pero la selección del esquema configurado devolvió 1049. Queda pendiente resolver ese esquema para el uso habitual.
+
+- `php artisan test`: 4 pruebas y 9 aserciones satisfactorias.
+- `npm run build`: comprobación TypeScript y compilación Vite satisfactorias.
+- HTTP local: portada, JavaScript y CSS respondieron 200. El endpoint devolvió los estados esperados en los dos entornos.
+- V3: carga íntegra y pruebas sintéticas documentadas en [VALIDACION_V3.md](VALIDACION_V3.md). El manejo del error transitorio 1020 queda para el corte de ventas.
+- Git: rama inicial sin commits y sin archivos en el índice. `.env` está ignorado y la plantilla es visible para Git. Se preservaron `.env`, `AGENTS.md`, el SQL V3 y sus reglas.
+- Durante la Fase 0 se mantuvo el alcance de infraestructura.

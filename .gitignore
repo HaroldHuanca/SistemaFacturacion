@@ -1,0 +1,45 @@
+# Entorno y credenciales
+.env
+.env.*
+!.env.example
+!.env.testing.example
+
+# Dependencias
+/vendor/
+/node_modules/
+
+# Compilación
+/public/build/
+/dist/
+
+# Certificados
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Información comercial
+/backups/
+/legacy/private/
+/storage/certificates/
+/storage/documentos/
+
+# Archivos temporales
+*.log
+*.sql.gz
+
+# Archivos locales de Laravel y PHPUnit
+/public/hot
+/public/storage
+/bootstrap/cache/*.php
+/.phpunit.cache/
+/.phpunit.result.cache
+/database/*.sqlite*
+/auth.json
+/.npmrc
+
+# Respaldo legacy con datos y credenciales históricas
+/legacy/tiendadb_datos.sql
+
+# Preferencia local de voz para caja
+/storage/app/voz-caja.txt
