@@ -4,8 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
 
-type Product = { id: number; descripcion: string; activo: boolean }
-type Presentation = { id: number; nombre: string; codigo_barras: string | null; precio_venta: string; activo: boolean }
+type Presentacion = { id: number; descripcion: string; nombre: string; precio_venta: string; unidad_fraccionable: boolean }
 type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; seleccionable: boolean }
 type Page<T> = { data: T[]; current_page: number; last_page: number; total: number }
 type Group = { ventas: number[]; solicitud_id: string }
@@ -29,9 +28,8 @@ const reason = ref('')
 const refunded = ref(false)
 
 const buscador = ref<{ focus: () => void }>()
-const product = ref<Product>()
-const presentations = ref<Presentation[]>([])
-const selected = ref<number>()
+const presentacion = ref<Presentacion>()
+const campoCantidad = ref<HTMLInputElement>()
 const quantity = ref('1')
 const receipt = ref<'pendiente' | 'si' | 'no'>('pendiente')
 const date = ref('')
@@ -80,24 +78,23 @@ async function run(action: () => Promise<void>) {
     }
 }
 
-async function sugerirProductos(consulta: string, signal: AbortSignal) {
-    const respuesta = await fetch('/api/v1/productos?' + new URLSearchParams({ q: consulta }), { signal, headers: { Accept: 'application/json' } })
+async function sugerirPresentaciones(consulta: string, signal: AbortSignal) {
+    const respuesta = await fetch('/api/v1/productos/presentaciones/sugerencias?' + new URLSearchParams({ q: consulta }),
+        { signal, headers: { Accept: 'application/json' } })
     if (!respuesta.ok) throw new Error('No se pudo consultar el catálogo.')
-    const datos = await respuesta.json() as Page<Product>
-    return datos.data.filter(item => item.activo).slice(0, 8)
+    return await respuesta.json() as Presentacion[]
 }
 
-async function elegirProducto(item: Product, consulta: string) {
-    await run(async () => {
-        const detalle = await request<Product & { presentaciones: Presentation[]; unidad_fraccionable: boolean }>('/api/v1/productos/' + item.id)
-        product.value = detalle
-        presentations.value = detalle.presentaciones.filter(fila => fila.activo)
-        const exacta = presentations.value.find(fila => fila.codigo_barras === consulta)
-        selected.value = exacta?.id ?? (presentations.value.length === 1 ? presentations.value[0]?.id : undefined)
-        quantity.value = detalle.unidad_fraccionable ? '' : '1'
-        receipt.value = 'pendiente'
-    })
-    if (!error.value && selected.value && quantity.value === '1') await submit()
+async function elegirPresentacion(item: Presentacion) {
+    presentacion.value = item
+    quantity.value = item.unidad_fraccionable ? '' : '1'
+    receipt.value = 'pendiente'
+    if (!item.unidad_fraccionable) {
+        await submit()
+    } else {
+        await nextTick()
+        campoCantidad.value?.focus()
+    }
 }
 
 async function refreshSales(page = 1, automatic = false) {
@@ -132,9 +129,9 @@ function submit() {
     return run(async () => {
         const retrying = !!pending.value
         if (!pending.value) {
-            if (!selected.value) return
+            if (!presentacion.value) return
             const payload: Pending = {
-                presentacion: selected.value, cantidad: quantity.value,
+                presentacion: presentacion.value.id, cantidad: quantity.value,
                 solicita_comprobante: receipt.value === 'pendiente' ? null : receipt.value === 'si',
                 solicitud_id: uuid(),
             }
@@ -152,8 +149,7 @@ function submit() {
             throw failure
         }
         clearPending()
-        product.value = undefined
-        selected.value = undefined
+        presentacion.value = undefined
         message.value = 'Venta #' + result.id + ' registrada por S/ ' + result.importe + '.'
         avisoSonoro('success')
         date.value = appliedDate.value = ''
@@ -247,32 +243,26 @@ onUnmounted(() => window.clearInterval(timer))
         <p v-if="warning" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">{{ warning }}</p>
 
         <BusquedaSugerida ref="buscador" class="mt-3 max-w-xl" etiqueta="Buscar producto por nombre o código"
-            :buscar="sugerirProductos" :texto="item => item.descripcion" :disabled="busy || !!pending"
-            @seleccionar="elegirProducto" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
+            :buscar="sugerirPresentaciones" :texto="item => item.descripcion + ' · ' + item.nombre" :disabled="busy || !!pending"
+            @seleccionar="elegirPresentacion" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
         <section v-if="pending" class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
             <h2 class="text-xl font-semibold">Confirmación pendiente</h2>
             <p class="my-3">Reintenta la misma solicitud para confirmar el resultado antes de registrar otra venta en esta pestaña.</p>
             <button class="access-button" type="button" :disabled="busy" @click="submit()">Reintentar solicitud</button>
         </section>
 
-        <section v-else-if="product" class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+        <section v-else-if="presentacion" class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex items-center justify-between"><h2 class="font-semibold">Completar venta</h2>
-                <button type="button" class="underline" @click="product = undefined">Cerrar</button></div>
-            <form v-if="product" class="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2" @submit.prevent="submit()">
-                <h3 class="font-semibold sm:col-span-2">{{ product.descripcion }}</h3>
-                <label>Presentación
-                    <select v-model="selected" class="access-input mt-1" required>
-                        <option :value="undefined" disabled>Selecciona una presentación</option>
-                        <option v-for="item in presentations" :key="item.id" :value="item.id">{{ item.nombre }} · S/ {{ item.precio_venta }}</option>
-                    </select>
-                </label>
-                <label>Cantidad<input v-model="quantity" class="access-input mt-1" inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,3})?" required></label>
+                <button type="button" class="underline" @click="presentacion = undefined; buscador?.focus()">Cerrar</button></div>
+            <form class="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2" @submit.prevent="submit()">
+                <h3 class="font-semibold sm:col-span-2">{{ presentacion.descripcion }} · {{ presentacion.nombre }} · S/ {{ presentacion.precio_venta }}</h3>
+                <label>Cantidad<input ref="campoCantidad" v-model="quantity" class="access-input mt-1" inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,3})?" required></label>
                 <label>¿Solicitó comprobante?
                     <select v-model="receipt" class="access-input mt-1">
                         <option value="pendiente">Por confirmar</option><option value="si">Sí</option><option value="no">No</option>
                     </select>
                 </label>
-                <button class="access-button justify-self-start" :disabled="busy || !presentations.length">Registrar venta</button>
+                <button class="access-button justify-self-start" :disabled="busy">Registrar venta</button>
             </form>
         </section>
 

@@ -23,6 +23,7 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
 
     Route::middleware(['auth:web', EnsureActiveUser::class, 'auth.session'])->group(function () {
         Route::get('/productos', [ProductoController::class, 'index']);
+        Route::get('/productos/presentaciones/sugerencias', [ProductoController::class, 'sugerirPresentaciones']);
         Route::get('/productos/catalogos', [ProductoController::class, 'catalogos']);
         Route::get('/productos/{id}', [ProductoController::class, 'show'])->whereNumber('id');
         Route::middleware('can:gestionar-productos')->group(function () {

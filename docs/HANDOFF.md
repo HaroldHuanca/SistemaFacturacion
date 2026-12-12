@@ -1,6 +1,8 @@
 # Continuación del proyecto
 
-La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+Ventas individuales permite elegir la presentación directamente en las sugerencias de búsqueda. El catálogo ficticio incluye agua de 600 ml unitaria y por paquete. La guía de Mint recoge la instalación desde cero y los diagnósticos del piloto. [Guía del piloto](PILOTO_LINUX_MINT.md).
+
+Las guías del piloto para [Arch Linux](PILOTO_ARCH_LINUX.md) y [Linux Mint](PILOTO_LINUX_MINT.md) incluyen la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
 
 La caja emite un aviso cuando el producto no se encuentra. Se pueden registrar voces Piper locales adicionales desde un archivo de configuración. [Interfaz de caja](INTERFAZ_CAJA.md).
 

@@ -1,6 +1,6 @@
 # Sistema de facturación
 
-La [guía del piloto en Linux Mint](docs/PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+Las guías del piloto para [Arch Linux](docs/PILOTO_ARCH_LINUX.md) y [Linux Mint](docs/PILOTO_LINUX_MINT.md) incluyen la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
 
 Para iniciar Laravel y el adaptador USB en desarrollo, ejecuta:
 

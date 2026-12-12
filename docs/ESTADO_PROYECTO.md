@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+Está disponible la [guía del piloto para Arch Linux](PILOTO_ARCH_LINUX.md), con instalación de paquetes, MariaDB por socket local y verificación de caja, lector y voz.
+
+Ventas individuales permite elegir la presentación directamente en las sugerencias de búsqueda. El catálogo ficticio incluye agua de 600 ml unitaria y por paquete. La guía de Mint recoge la instalación desde cero y los diagnósticos del piloto. [Guía del piloto](PILOTO_LINUX_MINT.md).
+
 El registro de lectores USB busca el almacén principal activo y asigna el operador y el permiso al dispositivo. La prueba de registro cubre lectores permitidos y teclados inactivos. Queda pendiente comprobar la captura física del f219 con permiso de lectura en Linux.
 
 El [informe del piloto](INFORME_PILOTO_LINUX_MINT.md) detalla las correcciones locales y los pasos pendientes para validar una instalación desde cero. La [guía del piloto en Linux Mint](PILOTO_LINUX_MINT.md) incluye la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.

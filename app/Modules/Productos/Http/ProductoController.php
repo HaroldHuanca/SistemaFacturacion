@@ -37,6 +37,36 @@ class ProductoController
         return response()->json($products);
     }
 
+    public function sugerirPresentaciones(Request $request): JsonResponse
+    {
+        $consulta = $request->validate(['q' => ['required', 'string', 'max:200']])['q'];
+        $consulta = trim($consulta);
+        $presentaciones = DB::table('tbl_presentaciones as pr')
+            ->join('tbl_productos as p', 'p.id', '=', 'pr.id_producto')
+            ->join('tbl_unidades as u', 'u.id', '=', 'p.id_unidad')
+            ->where(['p.activo' => true, 'pr.activo' => true])
+            ->where(function ($query) use ($consulta) {
+                $query->where('pr.codigo_barras', $consulta)->orWhere('p.codigo_interno', $consulta)
+                    ->orWhere(function ($query) use ($consulta) {
+                        foreach (preg_split('/\s+/u', $consulta) as $palabra) {
+                            $patron = '%'.strtr($palabra, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+                            $query->where(fn ($campo) => $campo->whereRaw("p.descripcion LIKE ? ESCAPE '!'", [$patron])
+                                ->orWhereRaw("pr.nombre LIKE ? ESCAPE '!'", [$patron]));
+                        }
+                    });
+            })
+            ->orderByRaw('CASE WHEN pr.codigo_barras = ? THEN 0 WHEN p.codigo_interno = ? THEN 1 ELSE 2 END', [$consulta, $consulta])
+            ->orderBy('p.descripcion')->orderBy('pr.factor_conversion')->orderBy('pr.id')
+            ->limit(8)->get(['pr.id', 'p.descripcion', 'pr.nombre', 'pr.precio_venta', 'u.fraccionable as unidad_fraccionable'])
+            ->map(function ($fila) {
+                $fila->unidad_fraccionable = (bool) $fila->unidad_fraccionable;
+
+                return $fila;
+            });
+
+        return response()->json($presentaciones);
+    }
+
     public function catalogos(): JsonResponse
     {
         return response()->json([

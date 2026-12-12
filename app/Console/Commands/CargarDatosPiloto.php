@@ -65,6 +65,10 @@ class CargarDatosPiloto extends Command
                     ['Botella', '2000000000015', '1.000', '2.50'],
                     ['Paquete de 6', '2000000000022', '6.000', '13.50'],
                 ]],
+                ['PILOTO-AGUA-600', 'Agua ficticia 600ml', 'NIU', 'GRAVADO', '1.3500', [
+                    ['unitaria', '2000000000046', '1.000', '2.80'],
+                    ['paquete de 6 unidades', '2000000000053', '6.000', '15.00'],
+                ]],
                 ['PILOTO-ARROZ', 'Arroz ficticio a granel', 'KGM', 'GRAVADO', '3.5000', [
                     ['Kilogramo', '2000000000039', '1.000', '5.40'],
                 ]],

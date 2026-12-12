@@ -100,6 +100,33 @@ class ProductCatalogTest extends TestCase
             ->assertJsonValidationErrors('id_unidad');
     }
 
+    public function test_cash_suggestions_resolve_active_presentations_by_words_and_codes(): void
+    {
+        $url = self::URL.'/presentaciones/sugerencias';
+        $this->getJson($url.'?q=agua')->assertUnauthorized();
+        $this->actingAs($this->user(User::ADMINISTRADOR));
+        $draft = $this->draft('PILOTO-AGUA-600', '2000000000046');
+        $draft['descripcion'] = 'Agua ficticia 600ml';
+        $draft['id_unidad'] = 1;
+        $draft['presentaciones'][0]['nombre'] = 'unitaria';
+        $draft['presentaciones'][] = [
+            ...$draft['presentaciones'][0], 'nombre' => 'paquete de 6 unidades', 'codigo_barras' => '2000000000053',
+            'factor_conversion' => '6.000', 'precio_venta' => '15.0000',
+        ];
+        $producto = $this->postJson(self::URL, $draft)->assertCreated()->json();
+        $buscar = fn (string $consulta) => $this->getJson($url.'?'.http_build_query(['q' => $consulta]));
+        $buscar('agua 600ml')->assertOk()->assertJsonCount(2)->assertJsonPath('0.nombre', 'unitaria');
+        $buscar('agua paquete 6')->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.id', $producto['presentaciones'][1]['id'])->assertJsonPath('0.unidad_fraccionable', false);
+        $buscar('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades');
+        $buscar('PILOTO-AGUA-600')->assertOk()->assertJsonCount(2);
+        $buscar('%')->assertOk()->assertJsonCount(0);
+        DB::table('tbl_presentaciones')->where('id', $producto['presentaciones'][1]['id'])->update(['activo' => false]);
+        $buscar('agua paquete')->assertOk()->assertJsonCount(0);
+        DB::table('tbl_productos')->where('id', $producto['id'])->update(['activo' => false]);
+        $buscar('agua')->assertOk()->assertJsonCount(0);
+    }
+
     private function user(int $role): User
     {
         $user = new User(['nombre_usuario' => 'fixture_catalogo', 'contrasena' => 'clave-ficticia-123']);

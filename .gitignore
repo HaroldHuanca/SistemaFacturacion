@@ -7,6 +7,7 @@
 # Dependencias
 /vendor/
 /node_modules/
+/.venv/
 
 # Compilación
 /public/build/
