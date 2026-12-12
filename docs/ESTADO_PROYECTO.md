@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+**Piloto local en Arch Linux verificado.** Se configuró una instancia de MariaDB dedicada a `tienda_piloto`, con socket privado y cuentas separadas para migraciones y aplicación. Se aplicaron las 11 migraciones, se creó un administrador de prueba y se cargaron cinco productos ficticios. La compilación de TypeScript y Vite fue satisfactoria. La suite aislada en SQLite pasó 25 pruebas con 251 aserciones. Por HTTP se verificaron salud, acceso, recursos compilados, inicio de sesión, pantalla de caja y los precios de las dos presentaciones de agua de 600 ml.
+
+Se generaron las tres muestras de Piper. Queda pendiente la prueba física del lector f219, que no apareció en la enumeración de dispositivos de esta sesión. El siguiente paso del piloto es registrar y cobrar un paquete de agua desde el navegador y comprobar que el saldo cambia de 100 a 94 al registrar la venta y se conserva en 94 al cobrar.
+
 Está disponible la [guía del piloto para Arch Linux](PILOTO_ARCH_LINUX.md), con instalación de paquetes, MariaDB por socket local y verificación de caja, lector y voz.
 
 Ventas individuales permite elegir la presentación directamente en las sugerencias de búsqueda. El catálogo ficticio incluye agua de 600 ml unitaria y por paquete. La guía de Mint recoge la instalación desde cero y los diagnósticos del piloto. [Guía del piloto](PILOTO_LINUX_MINT.md).
