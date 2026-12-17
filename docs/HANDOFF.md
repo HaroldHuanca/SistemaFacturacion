@@ -1,5 +1,15 @@
 # Continuación del proyecto
 
+## Continuidad del 17/12/2026
+
+- El piloto de Arch ya tiene la migración de ventas directas, administrador, catálogo histórico y asistente USB instalado. El lanzador privado de esa PC está fuera del repositorio. Para otro equipo consulta las [guías de instalación](../README.md).
+- En Ventas individuales, el teclado y el lector libre comparten el error de producto desconocido. Revisa [Lectores USB](LECTORES_USB.md) para distinguir un rechazo de catálogo de una pérdida de conexión.
+- El anunciador de [voz de caja](INTERFAZ_CAJA.md) reutiliza audios entre ventas y reinicios. En otra PC se empieza con la caché vacía. Para aplicar esta actualización recompila con `npm run build`, reinicia el lanzador y recarga la pantalla de caja. Estos cambios de audio no requieren migraciones.
+- Para validar desde la raíz, ejecuta `php artisan test` y `.venv/bin/python -B -m unittest discover -s tests -p test_audio_precios.py` con las dependencias de voz instaladas. Las pruebas de audio usan un directorio temporal.
+- Siguiente prueba en un entorno aislado con datos ficticios. Comparar volumen por teclado y USB, medir desde la lectura hasta el inicio de la voz con dos productos de igual precio y repetir después de reiniciar. Verificar también cantidades distintas de uno y cambio de voz.
+
+## Antecedentes de implementación
+
 Disponible la carga del catálogo histórico a la base aislada del piloto. Importa productos y terceros desde el respaldo privado y conserva el inventario ya probado. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
 
 **Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma en el historial. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).

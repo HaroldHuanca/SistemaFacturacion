@@ -10,6 +10,7 @@ use App\Modules\Ventas\Application\RegistrarVentaIndividual;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -56,7 +57,15 @@ class VentaIndividualController
             return $venta;
         });
 
-        return response()->json($ventas);
+        // El adaptador conserva el sonido de respaldo si la caja local está cerrada.
+        if ($esDiaActual && $request->header('X-Caja-Visible') === '1'
+            && in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)) {
+            Cache::store('file')->put('ventas-individuales-audio-local', true, 3);
+        }
+
+        return response()->json($ventas->toArray() + [
+            'aviso_usb' => $esDiaActual ? Cache::store('file')->get('lectores-aviso-desconocido') : null,
+        ]);
     }
 
     public function store(Request $request, RegistrarVentaIndividual $registrar): JsonResponse

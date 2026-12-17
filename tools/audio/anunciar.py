@@ -1,7 +1,8 @@
 """Sintetiza importes en paralelo y reproduce cada anuncio en cuanto está listo."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from decimal import Decimal, ROUND_HALF_UP
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +14,10 @@ import onnxruntime
 from num2words import num2words
 from piper import PiperVoice, SynthesisConfig
 from tempfile import TemporaryDirectory
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+
+
+CACHE = Path(__file__).resolve().parents[2] / "storage/app/private/audio-precios"
 
 
 def cardinal_masculino(entero):
@@ -58,11 +62,15 @@ def suavizar_bordes(muestras, frecuencia):
     return audio
 
 
-def sintetizar(voz, locutora, archivo, evento):
+def frase(evento):
     texto = soles(evento["precio_venta"])
     if Decimal(evento["cantidad"]) != 1:
         texto = f"Precio unitario: {texto}. Total: {soles(evento['importe'])}"
-    fragmentos = list(voz.synthesize(texto + ".", syn_config=SynthesisConfig(speaker_id=locutora)))
+    return texto + "."
+
+
+def sintetizar(voz, locutora, archivo, texto):
+    fragmentos = list(voz.synthesize(texto, syn_config=SynthesisConfig(speaker_id=locutora)))
     if not fragmentos:
         raise ValueError("La voz no generó audio.")
     frecuencia = fragmentos[0].sample_rate
@@ -76,16 +84,70 @@ def sintetizar(voz, locutora, archivo, evento):
     return archivo
 
 
+def cargar_modelo(ruta):
+    # Identificar la versión que permanece en memoria hasta reiniciar el anunciador.
+    modelo = Path(ruta)
+    firma = [modelo.name]
+    for parte in (modelo, Path(str(modelo) + ".json")):
+        info = parte.stat()
+        firma.extend([info.st_size, info.st_mtime_ns])
+    return PiperVoice.load(ruta), firma
+
+
+def wav_valido(archivo):
+    try:
+        with wave.open(str(archivo), "rb") as audio:
+            n = audio.getnframes()
+            if not n or audio.getnchannels() != 1 or audio.getsampwidth() != 2:
+                return False
+            audio.setpos(n - 1)
+            return len(audio.readframes(1)) == 2
+    except (OSError, EOFError, wave.Error):
+        return False
+
+
+class CachePrecios:
+    def __init__(self, carpeta):
+        self.carpeta = carpeta
+        carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.pendientes = {}
+        self.lock = Lock()
+
+    def preparar(self, executor, modelo, evento):
+        voz, firma = modelo
+        locutora = evento["voz"]["locutora"]
+        texto = frase(evento)
+        clave = json.dumps([1, firma, locutora, texto]).encode()
+        archivo = self.carpeta / (hashlib.sha256(clave).hexdigest() + ".wav")
+        with self.lock:
+            if archivo in self.pendientes:
+                return self.pendientes[archivo]
+            if wav_valido(archivo):
+                listo = Future()
+                listo.set_result(archivo)
+                return listo
+            trabajo = executor.submit(self.generar, voz, locutora, archivo, texto)
+            self.pendientes[archivo] = trabajo
+            return trabajo
+
+    def generar(self, voz, locutora, archivo, texto):
+        try:
+            with TemporaryDirectory(dir=self.carpeta) as temporal:
+                nuevo = sintetizar(voz, locutora, Path(temporal) / "precio.wav", texto)
+                nuevo.replace(archivo)
+            return archivo
+        finally:
+            with self.lock:
+                del self.pendientes[archivo]
+
+
 def reproducir(trabajo, reproductor, cupos):
-    archivo = None
     try:
         archivo = trabajo.result()
         subprocess.run([reproductor, archivo], check=True, timeout=12)
     except Exception as error:
         print(f"No se pudo anunciar el importe ({type(error).__name__}).", file=sys.stderr)
     finally:
-        if archivo is not None:
-            archivo.unlink(missing_ok=True)
         cupos.release()
 
 
@@ -97,25 +159,24 @@ def main():
     parser.add_argument("--reproductor", default="pw-play")
     args = parser.parse_args()
     onnxruntime.disable_telemetry_events()
-    modelos = {args.modelo: PiperVoice.load(args.modelo)}
+    modelos = {args.modelo: cargar_modelo(args.modelo)}
     if args.muestra:
-        sintetizar(modelos[args.modelo], args.locutora, args.muestra,
-                   {"precio_venta": "2.50", "cantidad": "1"})
+        sintetizar(modelos[args.modelo][0], args.locutora, args.muestra,
+                   frase({"precio_venta": "2.50", "cantidad": "1"}))
         return
 
     cupos = BoundedSemaphore(32)
-    with (TemporaryDirectory(prefix="tienda-audio-") as carpeta,
-          ThreadPoolExecutor(max_workers=12) as salidas,
+    cache = CachePrecios(CACHE)
+    with (ThreadPoolExecutor(max_workers=12) as salidas,
           ThreadPoolExecutor(max_workers=2) as sintesis):
         for linea in sys.stdin:
             evento = json.loads(linea)
             seleccion = evento["voz"]
             ruta = seleccion["modelo"]
             if ruta not in modelos:
-                modelos[ruta] = PiperVoice.load(ruta)
-            archivo = Path(carpeta) / f"{int(evento['id'])}.wav"
+                modelos[ruta] = cargar_modelo(ruta)
             cupos.acquire()
-            trabajo = sintesis.submit(sintetizar, modelos[ruta], seleccion["locutora"], archivo, evento)
+            trabajo = cache.preparar(sintesis, modelos[ruta], evento)
             trabajo.add_done_callback(lambda hecho: salidas.submit(reproducir, hecho, args.reproductor, cupos))
 
 

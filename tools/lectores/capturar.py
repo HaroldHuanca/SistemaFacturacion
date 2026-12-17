@@ -58,7 +58,7 @@ async def enviar(puerto, token, identificador, cola):
                 respuesta = await asyncio.to_thread(enviar_local)
                 if respuesta.get("resultado") == "codigo_no_encontrado":
                     print(f"{identificador}: código sin producto activo.", file=sys.stderr)
-                    if reproductor and (aviso is None or aviso.done()):
+                    if not respuesta.get("audio_navegador") and reproductor and (aviso is None or aviso.done()):
                         aviso = asyncio.create_task(avisar_codigo_desconocido(reproductor))
                 break
             except urllib.error.HTTPError as error:

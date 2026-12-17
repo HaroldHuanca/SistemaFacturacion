@@ -6,7 +6,7 @@ import { avisoSonoro, confirmar } from './feedback'
 
 type Presentacion = { id: number; descripcion: string; nombre: string; precio_venta: string; unidad_fraccionable: boolean }
 type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; seleccionable: boolean }
-type Page<T> = { data: T[]; current_page: number; last_page: number; total: number }
+type Page<T> = { aviso_usb: number | null; data: T[]; current_page: number; last_page: number; total: number }
 type Group = { ventas: number[]; solicitud_id: string }
 type Pending = { lectura_usb?: number; presentacion: number; cantidad: string; solicita_comprobante: boolean | null; solicitud_id: string }
 
@@ -40,6 +40,13 @@ const busy = ref(false)
 const message = ref('')
 const warning = ref('')
 const error = ref('')
+const claveAviso = 'ultimo-aviso-usb:' + operator
+let ultimoAviso = Number(sessionStorage.getItem(claveAviso) ?? 0)
+
+function productoNoEncontrado() {
+    error.value = 'Producto no encontrado.'
+    avisoSonoro('error')
+}
 
 class RequestError extends Error {
     constructor(public status: number, message: string) {
@@ -51,7 +58,8 @@ async function request<T>(path: string, body?: Pending | Group | { efectivo_conf
     const response = await fetch(path, {
         method: body ? 'POST' : 'GET',
         signal: AbortSignal.timeout(15000),
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf,
+            'X-Caja-Visible': document.hidden ? '0' : '1' },
         body: body ? JSON.stringify(body) : undefined,
     })
     if (response.status === 401) window.location.assign('/acceso')
@@ -105,6 +113,11 @@ async function refreshSales(page = 1, automatic = false) {
     const data = await request<Page<Sale>>(salePath + '?' + parameters)
     if (version !== salesRequest || fecha !== appliedDate.value || (automatic && busy.value)) return
     sales.value = data
+    if (data.aviso_usb && data.aviso_usb > ultimoAviso && !document.hidden) {
+        ultimoAviso = data.aviso_usb
+        sessionStorage.setItem(claveAviso, String(ultimoAviso))
+        productoNoEncontrado()
+    }
     if (!group.value) {
         for (const venta of data.data) {
             if (!venta.seleccionable) delete marks.value[venta.id]
@@ -244,7 +257,7 @@ onUnmounted(() => window.clearInterval(timer))
 
         <BusquedaSugerida ref="buscador" class="mt-3 max-w-xl" etiqueta="Buscar producto por nombre o código"
             :buscar="sugerirPresentaciones" :texto="item => item.descripcion + ' · ' + item.nombre" :disabled="busy || !!pending"
-            @seleccionar="elegirPresentacion" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
+            @seleccionar="elegirPresentacion" @sin-resultados="productoNoEncontrado" @error="error = $event" />
         <section v-if="pending" class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
             <h2 class="text-xl font-semibold">Confirmación pendiente</h2>
             <p class="my-3">Reintenta la misma solicitud para confirmar el resultado antes de registrar otra venta en esta pestaña.</p>

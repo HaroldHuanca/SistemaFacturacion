@@ -15,7 +15,8 @@ export function alternarSonido() {
 export function avisoSonoro(tipo: 'success' | 'error') {
     if (!sonidoActivo.value) return
     if (tipo === 'error') {
-        sonidoError ??= new Audio('/audio/error-caja.wav')
+        sonidoError ??= new Audio('/audio/error-caja.wav?v=2')
+        sonidoError.volume = 1
         sonidoError.currentTime = 0
         void sonidoError.play().catch(() => {})
         return

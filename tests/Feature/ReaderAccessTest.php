@@ -13,6 +13,30 @@ class ReaderAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_unknown_scan_warns_once_without_creating_a_sale(): void
+    {
+        config(['cache.stores.file' => ['driver' => 'array'], 'lectores.token_local' => str_repeat('a', 40)]);
+        Cache::forgetDriver('file');
+        DB::statement('CREATE TABLE tbl_dispositivos (id INTEGER PRIMARY KEY, identificador TEXT, nombre TEXT, tipo TEXT, activo INTEGER)');
+        DB::statement('CREATE TABLE tbl_lector_rutas (id_lector INTEGER, vence_en TEXT, token_reserva TEXT)');
+        DB::statement('CREATE TABLE tbl_lecturas_usb (id INTEGER PRIMARY KEY, solicitud_id TEXT UNIQUE, id_lector INTEGER, codigo TEXT, reserva TEXT, atendida_en TEXT)');
+        DB::statement('CREATE TABLE tbl_venta_individual (id INTEGER PRIMARY KEY, id_dispositivo INTEGER, solicitud_id TEXT)');
+        DB::table('tbl_dispositivos')->insert(['identificador' => 'fixture', 'nombre' => 'USB', 'tipo' => 'LECTOR_USB', 'activo' => 1]);
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->withToken(config('lectores.token_local'));
+        $datos = ['lector' => 'fixture', 'codigo' => '01234565', 'solicitud_id' => (string) \Illuminate\Support\Str::uuid()];
+        $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted()->assertJsonPath('resultado', 'codigo_no_encontrado')->assertJsonPath('audio_navegador', false);
+        $this->assertSame(1, Cache::store('file')->get('lectores-aviso-desconocido'));
+        $this->travel(13)->seconds();
+        $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted();
+        $this->assertNull(Cache::store('file')->get('lectores-aviso-desconocido'));
+        $this->assertDatabaseCount('tbl_lecturas_usb', 1);
+        Cache::store('file')->put('ventas-individuales-audio-local', true, 3);
+        $datos['solicitud_id'] = (string) \Illuminate\Support\Str::uuid();
+        $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted()->assertJsonPath('audio_navegador', true);
+        $this->assertGreaterThan(1, Cache::store('file')->get('lectores-aviso-desconocido'));
+        $this->assertDatabaseCount('tbl_venta_individual', 0);
+    }
+
     public function test_reader_adapter_requires_token_and_registry_requires_admin(): void
     {
         $this->postJson('/api/v1/lectores/local/lecturas')->assertForbidden();

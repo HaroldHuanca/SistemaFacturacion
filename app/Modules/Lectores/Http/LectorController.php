@@ -219,7 +219,14 @@ class LectorController
         DB::table('tbl_lecturas_usb')->where('id', $lectura->id)->whereNull('atendida_en')
             ->update(['atendida_en' => now('America/Lima')]);
 
-        return response()->json(['recibida' => true, 'venta_individual' => $venta,
+        $audioLocal = false;
+        if ($venta === null) {
+            $cache = Cache::store('file');
+            $audioLocal = $cache->has('ventas-individuales-audio-local');
+            $cache->put('lectores-aviso-desconocido', (int) $lectura->id, 12);
+        }
+
+        return response()->json(['recibida' => true, 'venta_individual' => $venta, 'audio_navegador' => $audioLocal,
             'resultado' => $venta === null ? 'codigo_no_encontrado' : 'registrada'], 202);
     }
 

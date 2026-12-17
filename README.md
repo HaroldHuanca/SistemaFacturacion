@@ -11,3 +11,5 @@ php artisan tienda:iniciar
 ```
 
 La aplicación queda en [http://127.0.0.1:8000](http://127.0.0.1:8000). Consulta la [guía de lectores USB](docs/LECTORES_USB.md).
+
+Para continuar el desarrollo, revisa el [estado del proyecto](docs/ESTADO_PROYECTO.md) y la [guía de continuidad](docs/HANDOFF.md). La [guía de caja](docs/INTERFAZ_CAJA.md) explica cómo instalar Piper. Cada PC genera sus propios anuncios de precios al registrar ventas individuales. Git conserva el sonido de error compartido en `public/audio/error-caja.wav`.

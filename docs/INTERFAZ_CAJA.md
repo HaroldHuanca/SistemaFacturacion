@@ -30,7 +30,9 @@ done
 
 Fichas y atribuciones de [Daniela](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD), [Sharvard](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/sharvard/medium/MODEL_CARD) y [MLS 10246](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/mls_10246/low/MODEL_CARD).
 
-Al registrar una venta individual por teclado o lector, el servidor anuncia el precio de la presentación. En cantidades distintas de uno anuncia también el importe total. Dos hilos preparan los audios. Cada anuncio empieza al terminar su síntesis, hasta doce reproducciones simultáneas. Para mezclar las salidas de audio se usa PipeWire o un dispositivo ALSA que admita mezcla. La síntesis recorta las zonas débiles al inicio y al final y suaviza los cortes. Solo se anuncian ventas nuevas mientras el anunciador está operativo. Los reintentos de una venta ya guardada no repiten el anuncio. Para arrancar sin voz, usa `--sin-voz`.
+Al registrar una venta individual por teclado o lector, el servidor anuncia el precio de la presentación. En cantidades distintas de uno anuncia también el importe total. Dos hilos preparan los audios. Cada anuncio empieza cuando su archivo está disponible, hasta doce reproducciones simultáneas. Para mezclar las salidas de audio se usa PipeWire o un dispositivo ALSA que admita mezcla. La síntesis recorta las zonas débiles al inicio y al final y suaviza los cortes. Solo se anuncian ventas nuevas mientras el anunciador está operativo. Los reintentos de una venta ya guardada no repiten el anuncio. Para arrancar sin voz, usa `--sin-voz`.
+
+La primera venta individual de un precio genera un WAV en `storage/app/private/audio-precios/`. Otros productos con el mismo precio reutilizan el archivo incluso después de reiniciar. Si el anuncio incluye el total, se reutiliza cuando coinciden ambos importes. Cada voz tiene su propia caché. La regla explícita de `.gitignore` excluye toda la carpeta de caché. Los archivos quedan fuera de Git y pueden eliminarse con el anunciador detenido para recuperar espacio. Se regeneran al siguiente uso.
 
 #### Añadir otra voz
 

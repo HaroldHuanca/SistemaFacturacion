@@ -44,3 +44,6 @@
 
 # Preferencia local de voz para caja
 /storage/app/voz-caja.txt
+
+# Caché local de Piper y archivos temporales de síntesis
+/storage/app/private/audio-precios/

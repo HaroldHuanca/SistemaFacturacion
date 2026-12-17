@@ -1,5 +1,15 @@
 # Estado del proyecto
 
+**Voz de caja (17/12/2026).** El anunciador guarda los precios al primer uso y reutiliza los audios en ventas individuales. Queda pendiente medir la latencia completa en caja.
+
+**Lectores USB (17/12/2026).** Ventas individuales comparte el aviso «Producto no encontrado» y el sonido de error entre teclado y lector USB. El aviso usa un WAV estéreo normalizado y el navegador lo reproduce al 100 % cuando el sonido está habilitado.
+
+**Actualización del piloto de Arch (17/12/2026).** Se aplicó la migración de ventas directas y se recompiló la interfaz. Pasaron 25 pruebas en SQLite con 273 aserciones. Se verificaron salud y acceso HTTP con `bash storage/app/private/piloto-arch/iniciar.sh --sin-lectores --sin-voz`. Este lanzador privado de la PC inicia MariaDB y habilita PDO MySQL. Después se instaló el asistente y se verificó la recepción de lecturas de un escáner. Falta validar ambos equipos juntos.
+
+**Validación del incremento.** Pasaron 26 pruebas de Laravel con 284 aserciones, cuatro pruebas Python de la caché y la compilación de la interfaz. En una medición con Daniela y un importe ficticio de S/ 2,50, la síntesis tardó 2235 ms y recuperar el WAV tardó 0,296 ms. La medición excluye la detección de la venta y la reproducción. Falta comparar el volumen físico por teclado y USB.
+
+## Antecedentes
+
 Disponible la carga del catálogo histórico a la base aislada del piloto. Importa productos y terceros desde el respaldo privado y conserva el inventario ya probado. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
 
 **Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma en el historial. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).
