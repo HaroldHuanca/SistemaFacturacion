@@ -53,6 +53,11 @@ class LectorController
                     && DB::table('tbl_lectores_linux')->where('id_lector', $lector)->exists()) {
                     abort(409, 'El identificador de un lector vinculado no puede cambiar.');
                 }
+                if ($data['activo'] && ! $existente->activo) {
+                    $huella = DB::table('tbl_lectores_linux')->where('id_lector', $lector)->value('huella');
+                    $equipo = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []))->firstWhere('huella', $huella);
+                    abort_if(($equipo['puerto_dedicado'] ?? false) || ($equipo['autorizado_linux'] ?? false), 409, 'Activa el equipo mediante Probar lector.');
+                }
                 DB::table('tbl_dispositivos')->where('id', $lector)->update($data);
                 if (! $data['activo']) {
                     DB::table('tbl_lector_rutas')->where('id_lector', $lector)->delete();
@@ -160,6 +165,15 @@ class LectorController
             'codigo' => ['required', 'string', 'max:64', 'regex:/\A[\x20-\x7E]+\z/'],
             'solicitud_id' => ['required', 'uuid:4'],
         ]);
+
+        if (str_starts_with($data['lector'], 'prueba-')) {
+            $prueba = substr($data['lector'], 7);
+            $cache = Cache::store('file');
+            abort_unless(Str::isUuid($prueba) && $cache->has('lector-prueba:'.$prueba), 404, 'La prueba del lector venció.');
+            $cache->add('lector-prueba-codigo:'.$prueba, $data['codigo'], 45);
+
+            return response()->json(['recibida' => true], 202);
+        }
 
         [$lector, $lectura] = DB::transaction(function () use ($data) {
             $lector = DB::table('tbl_dispositivos')->where(['identificador' => $data['lector'], 'tipo' => 'LECTOR_USB', 'activo' => 1])

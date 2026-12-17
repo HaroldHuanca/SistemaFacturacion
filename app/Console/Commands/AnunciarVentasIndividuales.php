@@ -40,8 +40,10 @@ class AnunciarVentasIndividuales extends Command
             $audio->start(fn ($tipo, $salida) => $this->output->write($salida));
             $this->info('Voz de caja en ejecución.');
             while (! $detener && $audio->isRunning()) {
-                $ventas = DB::table('tbl_venta_individual')->where('id', '>', $ultimo)
-                    ->orderBy('id')->limit(32)->get(['id', 'cantidad', 'precio_venta', 'importe']);
+                $ventas = DB::table('tbl_venta_individual as i')->where('i.id', '>', $ultimo)
+                    ->leftJoin('tbl_ventas as v', 'i.id_venta', '=', 'v.id')
+                    ->whereNull('v.solicitud_directa_id')
+                    ->orderBy('i.id')->limit(32)->get(['i.id', 'i.cantidad', 'i.precio_venta', 'i.importe']);
                 if ($ventas->isNotEmpty()) {
                     $voces = $catalogo->disponibles();
                     $activa = $catalogo->activa($voces);

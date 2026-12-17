@@ -24,6 +24,7 @@ class VentaIndividualController
             : '';
         $ventas = DB::table('tbl_venta_individual as i')
             ->leftJoin('tbl_ventas as v', 'i.id_venta', '=', 'v.id')
+            ->whereNull('v.solicitud_directa_id')
             ->where('i.fecha_hora', '>=', $hoy->toDateTimeString())
             ->where('i.fecha_hora', '<', $hoy->copy()->addDay()->toDateTimeString())
             ->orderByDesc('i.id')

@@ -84,7 +84,7 @@ def caracter(tecla, shift):
     return signos.get(tecla, "")[int(shift):int(shift) + 1]
 
 
-async def leer(identificador, candidato, permitidos, puerto, token):
+async def leer(identificador, candidato, permitidos, puerto, token, puertos):
     ruta = candidato["ruta"]
     while True:
         dispositivo = None
@@ -92,7 +92,7 @@ async def leer(identificador, candidato, permitidos, puerto, token):
         try:
             dispositivo = InputDevice(ruta)
             real = os.path.realpath(ruta)
-            actual = describir(pyudev.Devices.from_device_file(pyudev.Context(), real), permitidos)
+            actual = describir(pyudev.Devices.from_device_file(pyudev.Context(), real), permitidos, puertos)
             capacidades = dispositivo.capabilities().get(ecodes.EV_KEY, [])
             if (actual != candidato or os.fstat(dispositivo.fd).st_rdev != os.stat(real).st_rdev
                     or (ecodes.KEY_ENTER not in capacidades and ecodes.KEY_KPENTER not in capacidades)
@@ -148,7 +148,7 @@ async def leer(identificador, candidato, permitidos, puerto, token):
         await asyncio.sleep(3)
 
 
-def describir(dispositivo, permitidos):
+def describir(dispositivo, permitidos, puertos=()):
     props = dispositivo.properties
     excluir = ("ID_INPUT_MOUSE", "ID_INPUT_TOUCHPAD", "ID_INPUT_TOUCHSCREEN", "ID_INPUT_JOYSTICK", "ID_INPUT_SWITCH")
     if (props.get("ID_BUS") != "usb" or props.get("ID_INPUT_KEYBOARD") != "1"
@@ -176,16 +176,21 @@ def describir(dispositivo, permitidos):
     huella = hashlib.sha256("\0".join(
         (ruta, props["ID_VENDOR_ID"], props["ID_MODEL_ID"], identidad)
     ).encode()).hexdigest()
+    puerto = re.sub(r":\d+\.\d+$", "", props.get("ID_PATH", ""))
+    dedicado = puerto in puertos
+    autorizado = props.get("TIENDA_LECTOR_AUTORIZADO") == "1"
+    accesible = os.access(dispositivo.device_node, os.R_OK)
     return {"huella": huella, "nombre": nombre, "ruta": ruta,
-            "clase": "escaner" if escaner else "teclado", "permitido": escaner or ruta in permitidos}
+            "clase": "escaner" if escaner else "teclado", "permitido": escaner or any(enlace in permitidos for enlace in rutas) or dedicado or autorizado,
+            "puerto_dedicado": dedicado, "accesible": accesible, "puerto_usb": puerto, "autorizado_linux": autorizado}
 
 
-def descubrir(permitidos):
+def descubrir(permitidos, puertos=()):
     resultados = {}
     for dispositivo in pyudev.Context().list_devices(subsystem="input"):
         if not re.fullmatch(r"/dev/input/event\d+", dispositivo.device_node or ""):
             continue
-        candidato = describir(dispositivo, permitidos)
+        candidato = describir(dispositivo, permitidos, puertos)
         if candidato:
             resultados[candidato["huella"]] = candidato
         if len(resultados) >= 64:
@@ -193,14 +198,34 @@ def descubrir(permitidos):
     return resultados
 
 
-def sincronizar(puerto, token, candidatos):
+def sincronizar(puerto, token, candidatos, resultados):
     solicitud = urllib.request.Request(
         f"http://127.0.0.1:{puerto}/api/v1/lectores/local/dispositivos",
-        json.dumps({"dispositivos": list(candidatos.values())}).encode(),
+        json.dumps({"dispositivos": list(candidatos.values()), "resultados": resultados}).encode(),
         {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
     with urllib.request.urlopen(solicitud, timeout=2) as respuesta:
         return json.load(respuesta)
+
+
+async def solicitar_permiso(huella, token, ruta):
+    auxiliar = Path("/usr/local/libexec/tienda-autorizar-lector")
+    estado = "sin_asistente"
+    proceso = None
+    try:
+        if auxiliar.is_file() and Path("/usr/bin/pkexec").is_file():
+            proceso = await asyncio.create_subprocess_exec("/usr/bin/pkexec", "--disable-internal-agent",
+                                                           auxiliar, ruta, huella)
+            codigo = await asyncio.wait_for(proceso.wait(), timeout=100)
+            estado = {0: "autorizado", 126: "cancelado", 127: "sin_asistente"}.get(codigo, "error")
+    except (OSError, TimeoutError):
+        estado = "error"
+    finally:
+        if proceso is not None and proceso.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proceso.terminate()
+            await proceso.wait()
+    return {"huella": huella, "token": token, "estado": estado}
 
 
 async def cancelar(tareas):
@@ -215,6 +240,7 @@ def argumentos():
     parser.add_argument("--puerto", type=int, default=8000)
     parser.add_argument("--permitir-teclado", action="append", default=[], metavar="/dev/input/by-id/…-event-kbd")
     parser.add_argument("--listar", action="store_true", help="Muestra candidatos sin abrir dispositivos ni conectar con Laravel.")
+    parser.add_argument("--puerto-usb", action="append", default=[])
     return parser.parse_args()
 
 
@@ -235,14 +261,26 @@ async def main():
     for senal in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(senal, detenida.set)
     activos = {}
+    permisos = {}
+    resultados = []
     disponible = True
     try:
         while not detenida.is_set():
             try:
-                candidatos = await asyncio.to_thread(descubrir, permitidos)
-                aprobados = await asyncio.to_thread(sincronizar, args.puerto, token, candidatos)
+                candidatos = await asyncio.to_thread(descubrir, permitidos, args.puerto_usb)
+                for clave, tarea in list(permisos.items()):
+                    if tarea.done():
+                        resultados.append(tarea.result())
+                        del permisos[clave]
+                aprobados = await asyncio.to_thread(sincronizar, args.puerto, token, candidatos, resultados)
+                resultados.clear()
+                for item in aprobados:
+                    clave = item.get("autorizacion")
+                    huella = item["huella"]
+                    if clave and clave not in permisos and huella in candidatos:
+                        permisos[clave] = asyncio.create_task(solicitar_permiso(huella, clave, candidatos[huella]["ruta"]))
                 deseados = {item["huella"]: item["identificador"] for item in aprobados
-                            if item["huella"] in candidatos and candidatos[item["huella"]]["permitido"]}
+                            if "identificador" in item and item["huella"] in candidatos and candidatos[item["huella"]]["permitido"]}
                 disponible = True
             except (OSError, ValueError):
                 deseados = {}
@@ -255,12 +293,12 @@ async def main():
             for huella, identificador in deseados.items():
                 if huella not in activos and not detenida.is_set():
                     activos[huella] = (identificador, asyncio.create_task(
-                        leer(identificador, candidatos[huella], permitidos, args.puerto, token)
+                        leer(identificador, candidatos[huella], permitidos, args.puerto, token, args.puerto_usb)
                     ))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(detenida.wait(), timeout=3)
     finally:
-        await cancelar([tarea for _, tarea in activos.values()])
+        await cancelar([tarea for _, tarea in activos.values()] + list(permisos.values()))
 
 
 if __name__ == "__main__":

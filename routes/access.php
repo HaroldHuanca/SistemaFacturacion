@@ -13,6 +13,7 @@ use App\Modules\Ventas\Http\CierreCajaController;
 use App\Modules\Ventas\Http\HistorialVentasController;
 use App\Modules\Ventas\Http\SeriesDisponiblesController;
 use App\Modules\Ventas\Http\VentaIndividualController;
+use App\Modules\Ventas\Http\VentaDirectaController;
 use App\Modules\Ventas\Http\VozCajaController;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +38,10 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
 
         Route::get('/lectores', [LectorController::class, 'index']);
         Route::get('/lectores/detectados', [DispositivosLinuxController::class, 'detectar'])->middleware('can:gestionar-lectores');
+        Route::post('/lectores/detectados/autorizar', [DispositivosLinuxController::class, 'autorizar'])->middleware('can:gestionar-lectores');
+        Route::post('/lectores/detectados/pruebas', [DispositivosLinuxController::class, 'probar'])->middleware('can:gestionar-lectores');
+        Route::get('/lectores/detectados/pruebas/{token}', [DispositivosLinuxController::class, 'resultado'])->whereUuid('token')->middleware('can:gestionar-lectores');
+        Route::delete('/lectores/detectados/pruebas/{token}', [DispositivosLinuxController::class, 'cancelarPrueba'])->whereUuid('token')->middleware('can:gestionar-lectores');
         Route::post('/lectores/detectados', [DispositivosLinuxController::class, 'registrar'])->middleware('can:gestionar-lectores');
         Route::get('/lectores/pendientes', [LectorController::class, 'pendientes']);
         Route::post('/lectores', [LectorController::class, 'guardar'])->middleware('can:gestionar-lectores');
@@ -51,6 +56,8 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
             ->whereNumber('producto')->middleware('can:ajustar-inventario');
 
         Route::get('/ventas', HistorialVentasController::class);
+        Route::post('/ventas', [VentaDirectaController::class, 'store']);
+        Route::post('/ventas/{venta}/cobro', [VentaDirectaController::class, 'cobrar'])->whereNumber('venta');
         Route::post('/ventas/cierre', CierreCajaController::class)->middleware('can:ajustar-inventario');
         Route::get('/ventas/series', SeriesDisponiblesController::class);
         Route::get('/ventas-individuales', [VentaIndividualController::class, 'index']);

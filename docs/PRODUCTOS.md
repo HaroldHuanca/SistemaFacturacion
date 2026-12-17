@@ -1,5 +1,7 @@
 # Catálogo de productos
 
+Con una ficha existente abierta, un administrador puede ingresar por teclado o escanear un código de barras desconocido. El sistema prepara una ficha nueva con ese código y una sola presentación. Si el producto tiene una presentación activa que equivale a una unidad base, se usa como plantilla. **Guardar producto** crea un registro separado del original.
+
 Desde `/acceso` entra en **Ver productos**. El catálogo admite búsqueda por descripción parcial o por código interno o de barras exacto, incluidos los códigos alfanuméricos y los ceros iniciales. Los vendedores pueden consultar el catálogo. Los administradores también pueden crear, editar, activar y desactivar productos y presentaciones. El último costo de compra se muestra al administrador y se actualiza desde compras.
 
 Cada producto se registra en una categoría existente, con unidad base y afectación. La unidad base se mantiene después del alta para conservar el significado de saldos y movimientos. Cada presentación tiene precio y equivalencia en la unidad base. En la API se envían como cadenas decimales con hasta cuatro y tres decimales, respectivamente. Los identificadores de las presentaciones existentes se mantienen y el estado activo permite deshabilitarlas sin borrar referencias. Este corte no escribe existencias ni movimientos.

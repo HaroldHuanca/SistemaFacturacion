@@ -1,5 +1,13 @@
 # Continuación del proyecto
 
+Disponible la carga del catálogo histórico a la base aislada del piloto. Importa productos y terceros desde el respaldo privado y conserva el inventario ya probado. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
+
+**Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma en el historial. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+Lectores USB permite autorizar cada equipo en el escritorio de Linux y probar su lectura antes de activarlo. Instalar una vez el asistente local de Polkit en la PC de caja. [Lectores USB](LECTORES_USB.md).
+
+El gestor de lectores admite alta y reemplazo con una lectura de prueba en puertos USB preparados una vez. Queda pendiente probar el lector por cable y el receptor inalámbrico en el local. [Lectores USB](LECTORES_USB.md).
+
 Ventas individuales permite elegir la presentación directamente en las sugerencias de búsqueda. El catálogo ficticio incluye agua de 600 ml unitaria y por paquete. La guía de Mint recoge la instalación desde cero y los diagnósticos del piloto. [Guía del piloto](PILOTO_LINUX_MINT.md).
 
 Las guías del piloto para [Arch Linux](PILOTO_ARCH_LINUX.md) y [Linux Mint](PILOTO_LINUX_MINT.md) incluyen la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
@@ -42,6 +50,6 @@ La portada está en `http://127.0.0.1:8000/` y consulta `/api/v1/health`. Habili
 
 El paso operativo pendiente es crear el primer administrador y confirmar el flujo desde el navegador. El catálogo legacy está disponible en [Productos](PRODUCTOS.md). El corte de [inventario y movimientos](INVENTARIO.md) ya permite consultar y ajustar los saldos. La [venta individual en efectivo](VENTAS_INDIVIDUALES.md) se registra pendiente y permite confirmar el cobro por separado. La anulación total auditada está disponible tras la devolución completa del efectivo. Las devoluciones parciales requieren un flujo propio. [Compras](COMPRAS.md) ya registra borradores, entradas y bonificaciones. El costo con descuentos o bonificaciones se calcula sobre unidades pagadas. Los [catálogos de clientes y proveedores](CLIENTES_PROVEEDORES.md) están disponibles. **Pago recibido** ya confirma filas pendientes en conjunto desde la web. [Interfaz de caja](INTERFAZ_CAJA.md). Sigue el registro comercial directo, la asignación de lectores físicos y la integración fiscal. Los archivos históricos se mantienen fuera de Git.
 
-Continuar con el [plan de caja](PLAN_CAJA.md). El gestor detecta y vincula lectores con un adaptador Linux. El siguiente piloto requiere hardware y autorización para configurar los permisos puntuales y el servicio. [Lectores USB](LECTORES_USB.md). B001 y F001 están disponibles en la simulación. El emisor y las series reales se configurarán en el corte de facturación.
+Continuar con el [plan de caja](PLAN_CAJA.md). El gestor detecta y vincula lectores con un adaptador Linux. El siguiente piloto requiere hardware y autorización para configurar los permisos puntuales y el servicio. [Lectores USB](LECTORES_USB.md). El emisor y las series reales se configurarán en el corte de facturación.
 
 El cierre interno ya está disponible en **Historial de ventas**. El siguiente corte debe definir la emisión de la venta directa y la conciliación fiscal asíncrona de ventas que requieren comprobante. [Plan de caja](PLAN_CAJA.md).

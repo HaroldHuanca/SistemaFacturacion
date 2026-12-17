@@ -17,6 +17,7 @@ class HistorialVentasController
             ->join('tbl_estados_venta as e', 'e.id', '=', 'v.estado')
             ->join('tbl_estados_fiscales as ef', 'ef.id', '=', 'v.estado_fiscal')
             ->select('v.id', 'v.id_cierre', 'v.fecha_hora', 'v.total', 'c.nombre as cliente', 'e.descripcion as estado', 'ef.descripcion as estado_fiscal')
+            ->selectRaw('CASE WHEN v.solicitud_directa_id IS NOT NULL AND v.estado = 1 THEN 1 ELSE 0 END AS directa_vigente')
             ->selectRaw('(SELECT COUNT(*) FROM tbl_venta_individual i WHERE i.id_venta = v.id) AS lineas')
             ->selectRaw('(SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.revertido = 0 AND (p.id_venta = v.id OR p.id_cobro IN (SELECT c.id_cobro FROM tbl_cobro_lineas c JOIN tbl_venta_individual li ON li.id = c.id_linea WHERE li.id_venta = v.id))) AS cobrado')
             ->when(isset($filtros['fecha']), function ($query) use ($filtros) {

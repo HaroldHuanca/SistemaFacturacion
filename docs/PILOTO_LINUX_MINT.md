@@ -1,6 +1,8 @@
 # Piloto de caja en Linux Mint 22.3
 
-Usa una copia del proyecto y una base vacía dedicada al piloto. Las pruebas usan productos ficticios. El piloto arranca en la propia PC y permite verificar la caja, las compras, el inventario, el lector y la voz. La pantalla Ventas sigue simulando el comprobante.
+Para usar los artículos del local, importa el respaldo privado después de preparar la base y crear el administrador. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
+
+Usa una copia del proyecto y una base vacía dedicada al piloto. Las pruebas usan productos ficticios. El piloto arranca en la propia PC y permite verificar la caja, las compras, el inventario, el lector y la voz. La pantalla Ventas guarda operaciones comerciales. La emisión de comprobantes queda pendiente.
 
 ## 1. Desde una PC recién instalada
 

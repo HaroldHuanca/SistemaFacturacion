@@ -5,7 +5,7 @@
 3. Inventario, historial de movimientos y ajustes auditados implementados. Antes de operar, reconciliar la carga inicial sintética con el conteo físico.
 4. Alta manual pendiente, confirmación posterior de efectivo y consulta compartida implementadas con idempotencia. La anulación total auditada exige confirmar que se devolvió todo el efectivo. Validar el límite de operaciones multilínea antes de habilitar el escaneo autónomo.
 5. Compras y recepción implementadas. El último costo considera únicamente unidades pagadas. Integrar lectores y Android sobre los contratos REST y de reservas verificados.
-6. Catálogos de clientes y proveedores implementados. **Pago recibido** por selección de filas pendientes y actualización periódica implementados en web. Integrar Android con la API y completar la venta directa. Definir la fórmula de la sugerencia de precio para el administrador.
+6. Catálogos de clientes y proveedores implementados. **Pago recibido** por selección de filas pendientes y actualización periódica implementados en web. Venta directa con inventario y cobro en efectivo implementada. Integrar Android con la API. Definir la fórmula de la sugerencia de precio para el administrador.
 7. Emitir comprobantes de operaciones completas tras la revisión con contador y fuentes SUNAT vigentes. Probar archivos, cola, recuperación y resultados inciertos en entorno de homologación.
 8. Si corresponde, ensayar transición de datos históricos, conciliación, copias y restauración antes de habilitar el sistema.
 

@@ -9,14 +9,27 @@ class ConfirmarCobroIndividual
 {
     public function ejecutar(int $lineaId, int $usuarioId): array
     {
-        return DB::transaction(function () use ($lineaId, $usuarioId) {
-            $referencia = DB::table('tbl_venta_individual')->find($lineaId, ['id_venta']);
-            abort_if(! $referencia, 404);
+        $referencia = DB::table('tbl_venta_individual')->find($lineaId, ['id_venta']);
+        abort_if(! $referencia, 404);
+        abort_unless($referencia->id_venta, 409, 'Confirma el cobro desde la selección de caja.');
 
-            $venta = DB::table('tbl_ventas')->lockForUpdate()->find($referencia->id_venta);
+        return $this->confirmar((int) $referencia->id_venta, $usuarioId, false);
+    }
+
+    public function cobrarDirecta(int $ventaId, int $usuarioId): array
+    {
+        return $this->confirmar($ventaId, $usuarioId, true);
+    }
+
+    private function confirmar(int $ventaId, int $usuarioId, bool $directa): array
+    {
+        return DB::transaction(function () use ($ventaId, $usuarioId, $directa) {
+            $venta = DB::table('tbl_ventas')->lockForUpdate()->find($ventaId);
+            abort_unless($venta && ($venta->solicitud_directa_id !== null) === $directa, 404);
             $lineas = DB::table('tbl_venta_individual')->where('id_venta', $venta->id)->lockForUpdate()->get(['id', 'anulada']);
-            if ((int) $venta->estado !== 1 || $lineas->count() !== 1 || $lineas->first()->anulada) {
-                throw new ConflictHttpException('Solo se puede cobrar una venta individual vigente.');
+            if ((int) $venta->estado !== 1 || $lineas->isEmpty() || (! $directa && $lineas->count() !== 1)
+                || $lineas->contains(fn ($linea) => $linea->anulada)) {
+                throw new ConflictHttpException('Solo se puede cobrar una venta vigente.');
             }
 
             $pagos = DB::table('tbl_pagos')->where('id_venta', $venta->id)->lockForUpdate()->get(['id', 'importe', 'revertido']);

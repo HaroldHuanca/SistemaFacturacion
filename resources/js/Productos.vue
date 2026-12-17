@@ -19,7 +19,6 @@ const page = ref(1)
 const lastPage = ref(1)
 const entrada = ref<'buscar' | 'lector'>('buscar')
 const searchInput = ref<{ focus: () => void }>()
-const codigoNuevo = ref('')
 const appliedSearch = ref('')
 let cargaTabla = 0
 const editor = ref<Product | null>(null)
@@ -34,7 +33,6 @@ function newPresentation(): Presentation {
 function openNew() {
     error.value = ''
     status.value = ''
-    codigoNuevo.value = ''
     editor.value = {
         descripcion: '', codigo_interno: '', id_categoria: 0, id_unidad: '',
         afectacion: 4, motivo_revision: '', activo: true, presentaciones: [newPresentation()],
@@ -94,25 +92,32 @@ async function buscarProductos(consulta: string, signal: AbortSignal) {
 async function buscarPorLector(codigo: string) {
     const resultado = await request<{ data: ProductRow[] }>('?codigo_barras=' + encodeURIComponent(codigo))
     if (resultado.data[0]) await openProduct(resultado.data[0].id)
-    else if (editor.value?.id && admin) {
-        codigoNuevo.value = codigo
-        avisoSonoro('error')
-    } else {
-        error.value = 'Producto no encontrado.'
-        avisoSonoro('error')
-    }
+    else sinResultado(codigo)
 }
 
 function filtrarTabla(consulta: string) {
     appliedSearch.value = consulta
-    codigoNuevo.value = ''
     error.value = ''
     void load(1).catch(fallo => { error.value = fallo instanceof Error ? fallo.message : 'No se pudo filtrar el catálogo.' })
 }
 
-function sinResultado(consulta: string) {
-    if (entrada.value === 'lector' && editor.value?.id && admin) codigoNuevo.value = consulta
-    else error.value = 'Producto no encontrado.'
+function sinResultado(codigo: string) {
+    const base = editor.value
+    if (!busy.value && base?.id && admin && /^[\x20-\x7E]{1,64}$/.test(codigo)) {
+        const ejemplo = base.presentaciones.find(item => item.activo && Number(item.factor_conversion) === 1)
+            ?? base.presentaciones.find(item => item.activo) ?? base.presentaciones[0]
+        editor.value = {
+            ...base, id: undefined, codigo_interno: '', precio_compra: null,
+            presentaciones: [{
+                nombre: ejemplo?.nombre ?? '', precio_venta: ejemplo?.precio_venta ?? '',
+                factor_conversion: ejemplo?.factor_conversion ?? '1', activo: true, codigo_barras: codigo,
+            }],
+        }
+        error.value = ''
+        status.value = 'Ficha nueva preparada con el código ' + codigo + '.'
+        return
+    }
+    error.value = 'Producto no encontrado.'
     avisoSonoro('error')
 }
 
@@ -120,23 +125,8 @@ function elegirProducto(item: ProductRow) {
     return openProduct(item.id)
 }
 
-function duplicarConCodigo() {
-    const base = editor.value
-    if (!base?.id || !codigoNuevo.value) return
-    const ejemplo = base.presentaciones.find(item => item.activo) ?? base.presentaciones[0]
-    editor.value = {
-        ...base, id: undefined, codigo_interno: '', precio_compra: null,
-        presentaciones: [{
-            nombre: ejemplo?.nombre ?? '', precio_venta: ejemplo?.precio_venta ?? '',
-            factor_conversion: ejemplo?.factor_conversion ?? '1', activo: true, codigo_barras: codigoNuevo.value,
-        }],
-    }
-    codigoNuevo.value = ''
-}
-
 function openProduct(id: number) {
     return run(async () => {
-        codigoNuevo.value = ''
         editor.value = await request<Product>('/' + id)
     })
 }
@@ -188,10 +178,6 @@ onMounted(() => run(async () => {
             </select></label>
         </div>
         <LectorUsb class="mt-3 max-w-xs" modulo="PRODUCTOS" :procesar="buscarPorLector" @error="error = $event" />
-        <div v-if="codigoNuevo" class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-amber-100 p-3">
-            <span>Código {{ codigoNuevo }} no encontrado.</span>
-            <button type="button" class="access-button" @click="duplicarConCodigo">Crear nuevo producto con este código</button>
-        </div>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="status" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ status }}</p>
 

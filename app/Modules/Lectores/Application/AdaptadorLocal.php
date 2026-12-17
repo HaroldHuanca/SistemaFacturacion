@@ -27,6 +27,13 @@ class AdaptadorLocal
             array_push($comando, '--permitir-teclado', $ruta);
         }
 
+        foreach (config('lectores.puertos_usb', []) as $puertoUsb) {
+            if (! preg_match('/\A[A-Za-z0-9_.:+-]+-usb-[A-Za-z0-9_.:+-]+\z/', $puertoUsb)) {
+                throw new InvalidArgumentException('LECTORES_PUERTOS_USB contiene un ID_PATH de puerto inválido.');
+            }
+            array_push($comando, '--puerto-usb', $puertoUsb);
+        }
+
         return new Process($comando, base_path(), ['LECTORES_TOKEN_LOCAL' => $token], timeout: null);
     }
 }

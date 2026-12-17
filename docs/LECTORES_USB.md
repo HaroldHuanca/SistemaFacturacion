@@ -2,9 +2,48 @@
 
 El módulo **Lectores USB** muestra los dispositivos que reporta el adaptador local. Por defecto se muestran los posibles escáneres y los teclados USB, incluidos los lectores antiguos que se identifican como teclado. La identificación usa metadatos de udev y requiere un dispositivo USB con interfaz de teclado, identidad estable y una ruta estable `/dev/input/by-id/...-event-kbd` o `/dev/input/by-path/...-event-kbd`. Se excluyen interfaces identificadas como ratón, panel táctil, pantalla táctil, mando o interruptor. La clasificación por fabricante y nombre puede ser incompleta.
 
-**Detectar** un equipo no abre el dispositivo. El administrador puede guardar un teclado sin autorización local como inactivo. Para capturar un equipo, debe vincularlo como lector dedicado o activarlo después de autorizar su ruta. Un teclado genérico requiere además autorización explícita de su ruta en el servidor mediante `--permitir-teclado`. Usar este parámetro solo para un escáner que udev presenta como teclado. No ofrecer el teclado habitual como lector.
+**Detectar** un equipo no abre el dispositivo. El administrador puede guardar un teclado sin autorización local como inactivo. Para capturar un equipo, debe vincularlo como lector dedicado o activarlo después de autorizar su ruta. Para un lector en modo teclado, configura un puerto dedicado o autoriza la ruta individual mediante `--permitir-teclado`. Usar este parámetro solo para un escáner que udev presenta como teclado. No ofrecer el teclado habitual como lector.
 
 Al iniciar, el adaptador vuelve a detectar dispositivos y solicita los vínculos activos en BD. Antes de abrir captura exclusiva verifica la identidad, el descriptor y las teclas esperadas. Si el dispositivo se desactiva, se desconecta, falla la conexión con Laravel o se detiene el adaptador, se cierra el descriptor y se libera la captura. Al salir abruptamente del proceso el sistema operativo cierra el descriptor. Mientras el adaptador no tiene la captura, las teclas pueden volver a llegar al escritorio. Durante ese intervalo evita escanear.
+
+## Autorizar un lector por dispositivo
+
+Si vas a actualizar una PC que ya usa el piloto, sigue primero la [secuencia de actualización](ACTUALIZAR_PC_PILOTO.md).
+
+Instala el asistente una vez en la PC que ejecuta el adaptador. El archivo instalado queda fuera del clon y bajo propiedad de root. Ejecuta este comando desde la raíz del repositorio. El escritorio de la cuenta que inicia la tienda debe tener un agente de autenticación de Polkit activo.
+
+```bash
+sudo install -D -o root -g root -m 0755 tools/lectores/autorizar-dispositivo.py /usr/local/libexec/tienda-autorizar-lector
+php artisan tienda:iniciar
+```
+
+1. Conecta el lector o su receptor USB a cualquier puerto y abre **Lectores USB** como administrador. Elige **Autorizar dispositivo**. Si el lector ya está activo con un permiso anterior, desactívalo primero.
+2. Confirma el diálogo de Linux en el escritorio de la PC de caja. El asistente crea una regla para el equipo elegido. Si el gestor indica que falta permiso, reconecta el equipo o verifica que el adaptador corre en la sesión gráfica activa.
+3. Pulsa **Probar lector**, escanea un código y confirma **Activar lector**. Puedes añadirlo como segundo lector o reemplazar otro. El escaneo de prueba no registra una venta.
+
+Si el equipo tiene un número de serie USB estable, Linux conserva el permiso al cambiarlo de puerto. Para los equipos sin número de serie, la regla usa fabricante, modelo y ubicación USB. En otro puerto los puedes autorizar de nuevo desde el gestor. Dos receptores del mismo modelo que no tienen número de serie se distinguen por su ubicación.
+
+El permiso dura más que la sesión del navegador. Cada regla se guarda como `/etc/udev/rules.d/71-tienda-lector-*.rules`. Desactivar un lector en el gestor detiene su captura. Para retirar también el permiso local, elimina la regla concreta como administrador, ejecuta `sudo udevadm control --reload-rules` y reconecta el equipo. El acceso concedido por `uaccess` corresponde a la sesión local activa.
+
+## Preparar puertos para reemplazos
+
+En la sesión gráfica de la caja, conecta únicamente lectores a los puertos USB que quieras dedicar. Usa el listado desde la raíz del proyecto.
+
+```bash
+.venv/bin/python tools/lectores/capturar.py --listar
+```
+
+Copia el valor `puerto_usb` de cada lector. Para identificar cuál es cada uno, desconecta solo ese lector y repite el listado. Etiqueta físicamente los puertos. El siguiente comando recibe los valores del listado, separados por espacios. Puedes pasar uno para el lector por cable y otro para el receptor inalámbrico, si el receptor se anuncia como teclado USB.
+
+```bash
+bash tools/lectores/configurar-puertos.sh PUERTO_DEL_LECTOR PUERTO_DEL_RECEPTOR
+```
+
+El script instala una regla `udev` para los puertos indicados. En el escritorio invoca Polkit si está disponible. En la terminal usa `sudo`. Copia la línea `LECTORES_PUERTOS_USB=...` que imprime a `.env`, reconecta los lectores y reinicia `php artisan tienda:iniciar`. El acceso que concede `uaccess` corresponde a la sesión local activa. Este procedimiento se realiza al preparar los puertos de caja.
+
+Para dar de alta un lector o reemplazar otro, conecta el equipo al puerto dedicado y abre **Lectores USB → Probar lector**. Escanea un código en los 45 segundos siguientes. La prueba muestra el código sin vender. Elige si vas a añadir otro lector o reemplazar uno existente, y pulsa **Activar lector**. El reemplazo desactiva el anterior y libera su reserva, conservando sus registros históricos. Los permisos por ruta de instalaciones anteriores siguen disponibles.
+
+Si el gestor muestra **Falta permiso de Linux**, comprueba que el adaptador y el escritorio se ejecutan con la misma cuenta y que se reconectó el dispositivo al puerto preparado. Para retirar los permisos concedidos por esta guía, elimina `/etc/udev/rules.d/71-tienda-puertos-usb.rules` como administrador, recarga las reglas y reconecta los dispositivos. Al volver a ejecutar el script, indica todos los puertos de caja que deseas conservar.
 
 ## Uso en caja
 

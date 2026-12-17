@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+Disponible la carga del catálogo histórico a la base aislada del piloto. Importa productos y terceros desde el respaldo privado y conserva el inventario ya probado. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
+
+**Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma en el historial. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).
+
+Lectores USB permite autorizar cada equipo en el escritorio de Linux y probar su lectura antes de activarlo. Instalar una vez el asistente local de Polkit en la PC de caja. [Lectores USB](LECTORES_USB.md).
+
+El gestor de lectores admite alta y reemplazo con una lectura de prueba en puertos USB preparados una vez. Queda pendiente probar el lector por cable y el receptor inalámbrico en el local. [Lectores USB](LECTORES_USB.md).
+
 **Piloto local en Arch Linux verificado.** Se configuró una instancia de MariaDB dedicada a `tienda_piloto`, con socket privado y cuentas separadas para migraciones y aplicación. Se aplicaron las 11 migraciones, se creó un administrador de prueba y se cargaron cinco productos ficticios. La compilación de TypeScript y Vite fue satisfactoria. La suite aislada en SQLite pasó 25 pruebas con 251 aserciones. Por HTTP se verificaron salud, acceso, recursos compilados, inicio de sesión, pantalla de caja y los precios de las dos presentaciones de agua de 600 ml.
 
 Se generaron las tres muestras de Piper. Queda pendiente la prueba física del lector f219, que no apareció en la enumeración de dispositivos de esta sesión. El siguiente paso del piloto es registrar y cobrar un paquete de agua desde el navegador y comprobar que el saldo cambia de 100 a 94 al registrar la venta y se conserva en 94 al cobrar.
@@ -32,7 +40,7 @@ El lector dedicado se identifica como `f219`. En desarrollo, arrancar el adaptad
 
 **Revisión de caja y lectores.** Historial desde las cabeceras de `tbl_ventas`, alta directa de líneas con bonificación en el detalle de compra y búsqueda de Productos verificada en Chrome. El gestor Linux detecta candidatos y vincula lectores mediante una huella persistente. El piloto físico y la instalación del servicio están pendientes. [Lectores USB](LECTORES_USB.md).
 
-**Caja y lectores.** Se añadieron sugerencias, estados visibles, historiales, selección de series y reserva de lectores. La venta directa continúa en simulación. Las lecturas sin reserva esperan confirmación. El adaptador USB requiere una prueba con hardware. B001 y F001 están disponibles en simulación sin configurar el emisor. [Plan de caja](PLAN_CAJA.md).
+**Caja y lectores.** Se añadieron sugerencias, estados visibles, historiales, selección de series y reserva de lectores. En ese corte se usó una simulación de venta directa. Las lecturas sin reserva esperan confirmación. El adaptador USB requiere una prueba con hardware. B001 y F001 están disponibles en simulación sin configurar el emisor. [Plan de caja](PLAN_CAJA.md).
 
 **Interfaz de caja actualizada.** Navegación común, cobro por selección, calculadora de compras, búsqueda por código y filtros de terceros. Se aplicaron las migraciones de cobro agrupado y registros habituales. La pantalla de Ventas simula el comprobante. [Interfaz de caja](INTERFAZ_CAJA.md).
 

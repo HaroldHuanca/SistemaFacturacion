@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { confirmar } from './feedback'
 
-type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; total: string; cobrado: string }
+type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; total: string; cobrado: string }
 const columnas = ['Venta', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal']
 const puedeCerrar = document.querySelector<HTMLMetaElement>('meta[name="puede-cerrar-caja"]')?.content === '1'
 const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
@@ -24,6 +24,26 @@ async function cargar(pagina = 1) {
         historial.value = await respuesta.json()
     } catch (fallo) {
         error.value = fallo instanceof Error ? fallo.message : 'No se pudo consultar el historial.'
+    } finally {
+        ocupado.value = false
+    }
+}
+
+async function cobrar(venta: Venta) {
+    if (!await confirmar('Pago recibido', 'Confirma la recepción de S/ ' + venta.total + ' en efectivo.', 'Pago recibido')) return
+    ocupado.value = true
+    error.value = ''
+    try {
+        const respuesta = await fetch('/api/v1/ventas/' + venta.id + '/cobro', {
+            method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify({ efectivo_confirmado: true }),
+        })
+        const datos = await respuesta.json()
+        if (!respuesta.ok) throw new Error(datos.message ?? 'No se pudo confirmar el cobro.')
+        resultadoCierre.value = 'Cobro registrado para la venta #' + venta.id + '.'
+        await cargar(historial.value?.current_page)
+    } catch (fallo) {
+        error.value = fallo instanceof Error ? fallo.message : 'No se pudo confirmar el cobro.'
     } finally {
         ocupado.value = false
     }
@@ -76,7 +96,10 @@ onMounted(() => cargar())
                     <tr v-for="venta in historial?.data" :key="venta.id">
                         <td class="p-3 font-medium">#{{ venta.id }} <span v-if="venta.id_cierre" class="text-xs text-slate-600">Cierre interno</span></td><td class="whitespace-nowrap p-3">{{ venta.fecha_hora.slice(0, 19) }}</td>
                         <td class="p-3">{{ venta.cliente ?? 'Sin cliente identificado' }}</td><td class="p-3">{{ venta.lineas }}</td>
-                        <td class="whitespace-nowrap p-3">S/ {{ venta.total }}</td><td class="whitespace-nowrap p-3">S/ {{ venta.cobrado }}</td>
+                        <td class="whitespace-nowrap p-3">S/ {{ venta.total }}</td><td class="whitespace-nowrap p-3">S/ {{ venta.cobrado }}
+                            <button v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0" type="button"
+                                class="block underline" :disabled="ocupado" @click="cobrar(venta)">Pago recibido</button>
+                        </td>
                         <td class="p-3">{{ venta.estado }}</td><td class="p-3">{{ venta.estado_fiscal }}</td>
                     </tr>
                     <tr v-if="!historial?.data.length"><td colspan="8" class="p-4">{{ ocupado ? 'Consultando…' : 'No hay ventas para mostrar.' }}</td></tr>

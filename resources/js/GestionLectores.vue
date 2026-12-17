@@ -3,12 +3,15 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { confirmar } from './feedback'
 
 type Lector = { id?: number; identificador: string; nombre: string; activo: boolean; operador_asignado?: boolean }
-type Candidato = { huella: string; nombre: string; ruta: string; clase: 'escaner' | 'teclado'; permitido: boolean; id_lector: number | null }
+type Candidato = { huella: string; nombre: string; ruta: string; clase: 'escaner' | 'teclado'; permitido: boolean; id_lector: number | null; puerto_dedicado?: boolean; accesible?: boolean; lector_activo?: boolean; autorizado_linux?: boolean; autorizacion?: string | null }
 const lectores = ref<Lector[]>([])
 const detectados = ref<{ agente_conectado: boolean; dispositivos: Candidato[] }>()
 const mostrarTeclados = ref(true)
 let temporizador: number | undefined
 const ficha = ref<Lector>()
+const prueba = ref<{ token: string; candidato: Candidato; codigo?: string }>()
+const reemplaza = ref<number>()
+let comprobando = false
 const asignarme = ref(false)
 const ocupado = ref(false)
 const error = ref('')
@@ -51,6 +54,62 @@ async function registrar(candidato: Candidato) {
     })
 }
 
+async function autorizar(candidato: Candidato) {
+    if (!await confirmar('Autorizar lector', 'Confirma que ' + candidato.nombre + ' es el lector dedicado. Linux abrirá su propio diálogo de autorización en la PC de caja.', 'Solicitar permiso')) return
+    await ejecutar(async () => {
+        await api('/detectados/autorizar', 'POST', { huella: candidato.huella, dedicado_confirmado: true })
+        await cargar()
+    })
+}
+
+async function iniciarPrueba(candidato: Candidato) {
+    if (!await confirmar('Probar lector', 'Confirma que este equipo es un lector dedicado conectado al puerto de caja.', 'Iniciar prueba')) return
+    await ejecutar(async () => {
+        const resultado = await api<{ token: string }>('/detectados/pruebas', 'POST', {
+            huella: candidato.huella, dedicado_confirmado: true,
+        })
+        reemplaza.value = undefined
+        prueba.value = { token: resultado.token, candidato }
+    })
+}
+
+async function consultarPrueba() {
+    const actual = prueba.value
+    if (!actual || actual.codigo || comprobando) return
+    comprobando = true
+    try {
+        const resultado = await api<{ codigo: string | null }>('/detectados/pruebas/' + actual.token)
+        if (resultado.codigo && prueba.value === actual) actual.codigo = resultado.codigo
+    } catch (fallo) {
+        if (prueba.value === actual) {
+            prueba.value = undefined
+            error.value = fallo instanceof Error ? fallo.message : 'La prueba terminó.'
+        }
+    } finally { comprobando = false }
+}
+
+function cerrarPrueba() {
+    const actual = prueba.value
+    if (!actual) return
+    return ejecutar(async () => {
+        await api('/detectados/pruebas/' + actual.token, 'DELETE')
+        prueba.value = undefined
+    })
+}
+
+function activarPrueba() {
+    const actual = prueba.value
+    if (!actual?.codigo) return
+    return ejecutar(async () => {
+        await api('/detectados', 'POST', { huella: actual.candidato.huella, nombre: actual.candidato.nombre.slice(0, 100),
+            dedicado_confirmado: true, prueba: actual.token, reemplaza: reemplaza.value })
+        prueba.value = undefined
+        lectores.value = await api<Lector[]>()
+        await cargar()
+        mensaje.value = 'Lector activado.'
+    })
+}
+
 function guardar() {
     if (!ficha.value) return
     const { id, ...datos } = ficha.value
@@ -66,8 +125,11 @@ function guardar() {
 onMounted(() => {
     void ejecutar(async () => { lectores.value = await api<Lector[]>(); await cargar() })
     temporizador = window.setInterval(() => {
-        if (!ocupado.value) void cargar().catch(() => { detectados.value = undefined })
-    }, 5000)
+        if (!ocupado.value) {
+            if (prueba.value) void consultarPrueba()
+            else void cargar().catch(() => { detectados.value = undefined })
+        }
+    }, 1500)
 })
 onUnmounted(() => window.clearInterval(temporizador))
 </script>
@@ -88,13 +150,38 @@ onUnmounted(() => window.clearInterval(temporizador))
                     <li v-for="item in detectados.dispositivos.filter(item => mostrarTeclados || item.clase === 'escaner')" :key="item.huella" class="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div class="min-w-0"><p class="font-medium">{{ item.nombre }} · {{ item.clase === 'escaner' ? 'Posible escáner' : 'Teclado USB' }}</p>
                             <p class="break-all text-xs text-slate-600">{{ item.ruta }}</p></div>
-                        <span v-if="item.id_lector" class="text-sm">Vinculado</span>
+                        <button v-if="(item.autorizado_linux || item.puerto_dedicado) && item.accesible && !item.lector_activo" type="button" class="access-button"
+                            :disabled="ocupado || !!prueba" @click="iniciarPrueba(item)">Probar lector</button>
+                        <span v-else-if="(item.autorizado_linux || item.puerto_dedicado) && !item.accesible" class="text-sm">Falta permiso de Linux</span>
+                        <span v-else-if="item.autorizacion === 'pendiente'" role="status">Confirma el permiso en el escritorio de Linux.</span>
+                        <span v-else-if="item.autorizacion === 'sin_asistente'" role="status">El asistente local de Linux no está disponible.</span>
+                        <span v-else-if="item.autorizacion === 'cancelado'" role="status">Autorización cancelada.</span>
+                        <span v-else-if="item.autorizacion === 'error'" role="status">Linux no pudo autorizar el dispositivo.</span>
+                        <span v-else-if="item.id_lector && item.lector_activo" class="text-sm">Vinculado</span>
+                        <button v-else-if="!item.permitido || !item.accesible || item.id_lector" type="button" class="access-button"
+                            :disabled="ocupado || !!prueba" @click="autorizar(item)">Autorizar dispositivo</button>
                         <button v-else type="button" class="access-button" :disabled="ocupado" @click="registrar(item)">
                             {{ item.permitido ? 'Vincular' : 'Guardar inactivo' }}
                         </button>
                     </li>
                 </ul>
             </template>
+        </section>
+        <section v-if="prueba" class="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <h2 class="font-semibold">Prueba de {{ prueba.candidato.nombre }}</h2>
+            <p v-if="!prueba.codigo" role="status">Escanea un código dentro de los próximos 45 segundos.</p>
+            <template v-else>
+                <p role="status">Código recibido {{ prueba.codigo }}</p>
+                <label>Reemplazar lector
+                    <select v-model="reemplaza" class="access-input mt-1" :disabled="ocupado">
+                        <option :value="undefined">Añadir como lector independiente</option>
+                        <option v-for="lector in lectores.filter(item => item.id !== prueba?.candidato.id_lector)"
+                            :key="lector.id" :value="lector.id">{{ lector.nombre }}</option>
+                    </select>
+                </label>
+                <button type="button" class="access-button justify-self-start" :disabled="ocupado" @click="activarPrueba">Activar lector</button>
+            </template>
+            <button type="button" class="justify-self-start underline" :disabled="ocupado" @click="cerrarPrueba">Cerrar prueba</button>
         </section>
         <h2 class="mt-6 text-lg font-semibold">Lectores vinculados</h2>
         <p v-if="error" role="alert" class="mt-3 text-red-800">{{ error }}</p>

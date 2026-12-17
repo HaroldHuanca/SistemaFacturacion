@@ -1,6 +1,8 @@
 # Piloto de caja en Arch Linux
 
-Esta guía parte de un Arch Linux **x86_64** instalado, con una cuenta normal que puede usar `sudo`. Ejecuta los bloques en Bash. Instalar paquetes, clonar y descargar voces requiere internet. Las pruebas de caja se hacen después en la propia PC con una base ficticia y el servidor en `127.0.0.1`. La generación de comprobantes de la pantalla Ventas sigue en simulación.
+Para usar los artículos del local, importa el respaldo privado después de preparar la base y crear el administrador. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
+
+Esta guía parte de un Arch Linux **x86_64** instalado, con una cuenta normal que puede usar `sudo`. Ejecuta los bloques en Bash. Instalar paquetes, clonar y descargar voces requiere internet. Las pruebas de caja se hacen después en la propia PC con una base ficticia y el servidor en `127.0.0.1`. La pantalla Ventas registra operaciones comerciales. La emisión de comprobantes queda pendiente.
 
 ## 1. Instalar los paquetes
 

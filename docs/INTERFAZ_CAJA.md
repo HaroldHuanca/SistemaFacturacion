@@ -55,7 +55,11 @@ Descarga desde el [catálogo de Piper](https://huggingface.co/rhasspy/piper-voic
 
 ## Ventas
 
-La pantalla reúne comprobante, serie, correlativo previsto de solo lectura, cliente, búsqueda y una tabla de varias líneas con cálculo decimal. El alta rápida de clientes usa el catálogo real. Antes de configurar el emisor se puede simular con B001 y F001. El contador de demostración se reinicia al recargar. **Cerrar venta de prueba** simula la generación y muestra el resultado. La pantalla no registra una venta comercial, no consume correlativos fiscales y no envía a SUNAT. El registro real de la venta directa y la emisión corresponden a los siguientes incrementos.
+**Registrar venta** guarda la cabecera y todos los detalles en una transacción. El servidor valida los precios vigentes y descuenta del inventario la cantidad multiplicada por la equivalencia de cada presentación. Cada detalle queda vinculado a un movimiento de salida. Si el saldo queda negativo, la pantalla muestra una advertencia.
+
+El documento solicitado y la serie elegida se conservan para la futura emisión. Puedes registrar la venta antes de configurar las series. El correlativo se reservará al emitir el comprobante. En **Historial de ventas**, usa **Pago recibido** al confirmar que llegó el efectivo. El cobro queda vinculado a la venta y conserva el saldo de inventario. Los reintentos con la misma solicitud recuperan la venta ya registrada.
+
+Aplica la migración de ventas directas con `php artisan migrate` antes de arrancar la versión actualizada.
 
 ## Compras, productos y terceros
 
