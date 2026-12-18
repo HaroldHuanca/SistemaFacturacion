@@ -10,8 +10,13 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "dompdf/dompdf": "^3.1",
+        "greenter/xml": "^5.5",
+        "greenter/xmldsig": "^6.0",
         "laravel/framework": "^13.17",
-        "laravel/tinker": "^3.0"
+        "laravel/tinker": "^3.0",
+        "luecano/numero-a-letras": "^3.0",
+        "symfony/polyfill-iconv": "^1.33"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

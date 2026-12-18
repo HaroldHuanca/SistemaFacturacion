@@ -59,7 +59,7 @@ Descarga desde el [catálogo de Piper](https://huggingface.co/rhasspy/piper-voic
 
 **Registrar venta** guarda la cabecera y todos los detalles en una transacción. El servidor valida los precios vigentes y descuenta del inventario la cantidad multiplicada por la equivalencia de cada presentación. Cada detalle queda vinculado a un movimiento de salida. Si el saldo queda negativo, la pantalla muestra una advertencia.
 
-El documento solicitado y la serie elegida se conservan para la futura emisión. Puedes registrar la venta antes de configurar las series. El correlativo se reservará al emitir el comprobante. En **Historial de ventas**, usa **Pago recibido** al confirmar que llegó el efectivo. El cobro queda vinculado a la venta y conserva el saldo de inventario. Los reintentos con la misma solicitud recuperan la venta ya registrada.
+Para registrar una venta directa, elige una serie activa y un cliente con RUC cuando prepares una factura. Al pulsar **Registrar venta**, confirma que recibiste el efectivo. La venta, el cobro y el comprobante local quedan registrados juntos. Abre el PDF en A4 o 58 mm desde la pantalla de venta o el historial. [Guía de comprobantes locales](COMPROBANTES_LOCALES.md).
 
 Aplica la migración de ventas directas con `php artisan migrate` antes de arrancar la versión actualizada.
 

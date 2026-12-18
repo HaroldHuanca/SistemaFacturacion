@@ -21,3 +21,7 @@ La app **Tienda · Caja** comparte las ventas individuales con la web. Permite i
 Para probar las funciones web, consulta la [guía de caja](docs/INTERFAZ_CAJA.md), [compras](docs/COMPRAS.md), [productos](docs/PRODUCTOS.md) y [clientes y proveedores](docs/CLIENTES_PROVEEDORES.md). El [roadmap](docs/ROADMAP.md) indica qué sigue en desarrollo.
 
 Para reportar un problema en GitHub, incluye el commit o versión de la app, el sistema operativo y, si aplica, el modelo del teléfono. Describe los pasos, el resultado esperado y lo que ocurrió. Usa datos ficticios en capturas y ejemplos.
+
+La [guía de comprobantes locales](docs/COMPROBANTES_LOCALES.md) cubre la generación de boletas y facturas, la descarga del XML y la impresión térmica desde el PDF.
+
+Para recoger los datos del emisor en el local y preparar una segunda PC, usa la [guía de preparación para SUNAT Beta](docs/PREPARAR_EMISOR_SUNAT_BETA.md).

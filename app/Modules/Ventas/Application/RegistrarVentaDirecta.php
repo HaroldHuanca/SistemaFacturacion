@@ -3,6 +3,8 @@
 namespace App\Modules\Ventas\Application;
 
 use App\Models\User;
+use App\Modules\Facturacion\Application\DatosComprobante;
+use App\Modules\Facturacion\Application\GenerarComprobanteLocal;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
@@ -11,10 +13,16 @@ use Illuminate\Support\Str;
 
 class RegistrarVentaDirecta
 {
+    public function __construct(
+        private GenerarComprobanteLocal $comprobantes,
+        private ConfirmarCobroIndividual $cobros,
+    ) {}
+
     public function ejecutar(User $usuario, array $datos): array
     {
         $solicitud = strtolower($datos['solicitud_id']);
         $huella = hash('sha256', json_encode($datos, JSON_THROW_ON_ERROR));
+
         return DB::transaction(function () use ($usuario, $datos, $solicitud, $huella) {
             $terminal = DB::table('tbl_dispositivos')->where([
                 'identificador' => RegistrarVentaIndividual::TERMINAL, 'tipo' => 'PC', 'activo' => true,
@@ -31,7 +39,10 @@ class RegistrarVentaDirecta
                     ->where('i.id_venta', $registrada->id)->where('m.stock_posterior', '<', 0)->exists();
 
                 return ['id' => (int) $registrada->id, 'total' => (string) $registrada->total,
-                    'repetida' => true, 'advertencia_stock' => $negativo];
+                    'repetida' => true, 'advertencia_stock' => $negativo,
+                    'cobrada' => DB::table('tbl_pagos')->where(['id_venta' => $registrada->id, 'revertido' => false])
+                        ->where('importe', $registrada->total)->exists(),
+                    'comprobante' => $this->comprobantes->existente((int) $registrada->id)];
             }
 
             $cliente = DB::table('tbl_clientes')->where('activo', true);
@@ -40,14 +51,10 @@ class RegistrarVentaDirecta
             } else {
                 $cliente->where(['nombre' => 'clientehabitual', 'tipo_documento' => 0]);
             }
-            $idCliente = $cliente->sharedLock()->value('id');
-            abort_unless($idCliente, 409, 'Selecciona un cliente activo.');
-            if ($datos['serie'] !== null) {
-                $serieValida = Schema::hasTable('tbl_series') && DB::table('tbl_series as s')
-                    ->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
-                    ->where(['s.id' => $datos['serie'], 's.tipo' => $datos['tipo'], 's.activo' => true, 'e.activo' => true])->exists();
-                abort_unless($serieValida, 409, 'La serie seleccionada no está disponible.');
-            }
+            $receptor = $cliente->sharedLock()->first();
+            abort_unless($receptor, 409, 'Selecciona un cliente activo.');
+            abort_unless($datos['serie'] !== null && Schema::hasTable('tbl_comprobantes'), 422,
+                'Selecciona una serie activa para generar el comprobante.');
 
             $presentaciones = DB::table('tbl_presentaciones as pr')
                 ->join('tbl_productos as p', 'p.id', '=', 'pr.id_producto')
@@ -64,6 +71,8 @@ class RegistrarVentaDirecta
             foreach ($datos['lineas'] as $entrada) {
                 $pr = $presentaciones->get($entrada['presentacion']);
                 abort_unless($pr, 422, 'Una presentación ya no está activa.');
+                abort_unless(isset(DatosComprobante::AFECTACIONES[(int) $pr->afectacion]), 422,
+                    'El producto «'.$pr->descripcion.'» tiene una afectación pendiente. Consulta al contador.');
                 $cantidad = BigDecimal::of($entrada['cantidad']);
                 $base = $cantidad->multipliedBy($pr->factor_conversion);
                 $baseIntegridad = $base->toScale($pr->fraccionable ? 3 : 0, RoundingMode::Down);
@@ -85,7 +94,7 @@ class RegistrarVentaDirecta
             }
             abort_if($total->isGreaterThan('99999999.99'), 422, 'El total supera el rango de un pago.');
             $venta = DB::table('tbl_ventas')->insertGetId([
-                'id_usuario' => $usuario->id, 'id_cliente' => $idCliente, 'id_almacen' => $terminal->id_almacen,
+                'id_usuario' => $usuario->id, 'id_cliente' => $receptor->id, 'id_almacen' => $terminal->id_almacen,
                 'fecha_hora' => $fecha, 'solicita_comprobante' => true, 'total' => (string) $total,
                 'solicitud_directa_id' => $solicitud, 'huella_solicitud_directa' => $huella,
                 'tipo_comprobante_solicitado' => $datos['tipo'], 'id_serie_solicitada' => $datos['serie'],
@@ -109,7 +118,11 @@ class RegistrarVentaDirecta
                 $negativo = $negativo || $posterior->isNegative();
             }
 
-            return ['id' => $venta, 'total' => (string) $total, 'repetida' => false, 'advertencia_stock' => $negativo];
+            $this->cobros->cobrarDirecta($venta, $usuario->id);
+            $comprobante = $this->comprobantes->generar($venta, $datos['serie'], $datos['tipo'], $receptor, $fecha, $total);
+
+            return ['id' => $venta, 'total' => (string) $total, 'repetida' => false,
+                'advertencia_stock' => $negativo, 'comprobante' => $comprobante, 'cobrada' => true];
         }, 3);
     }
 }

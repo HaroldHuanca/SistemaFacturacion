@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Modules\Facturacion\Application;
+
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use Greenter\Model\Client\Client;
+use Greenter\Model\Company\Address;
+use Greenter\Model\Company\Company;
+use Greenter\Model\Sale\FormaPagos\FormaPagoContado;
+use Greenter\Model\Sale\Invoice;
+use Greenter\Model\Sale\Legend;
+use Greenter\Model\Sale\SaleDetail;
+use Greenter\Xml\Builder\InvoiceBuilder;
+use Greenter\XMLSecLibs\Sunat\SignedXml;
+use Illuminate\Support\Facades\Storage;
+use Luecano\NumeroALetras\NumeroALetras;
+use RuntimeException;
+
+class ArchivosComprobante
+{
+    public function generar(array $documento, array $detalles): array
+    {
+        $xml = $this->xml($documento, $detalles);
+        $pdf = $this->pdf($documento, $detalles);
+        $metadatos = [];
+
+        foreach (['xml' => $xml, 'pdf' => $pdf] as $formato => $contenido) {
+            $hash = hash('sha256', $contenido);
+            $carpeta = 'comprobantes/'.$documento['ruc'];
+            $ruta = $carpeta.'/'.$hash.'.'.$formato;
+            $this->guardar($carpeta, $ruta, $contenido);
+            $metadatos['ruta_'.$formato] = $ruta;
+            $metadatos['hash_'.$formato] = hex2bin($hash);
+            $metadatos['tamano_'.$formato] = strlen($contenido);
+        }
+
+        return $metadatos;
+    }
+
+    private function guardar(string $carpeta, string $ruta, string $contenido): void
+    {
+        $disco = Storage::disk('comprobantes');
+        if (! $disco->makeDirectory($carpeta) || ! ($temporal = tempnam($disco->path($carpeta), '.cpe-'))) {
+            throw new RuntimeException('No fue posible preparar el almacenamiento del comprobante.');
+        }
+        try {
+            if (file_put_contents($temporal, $contenido) !== strlen($contenido)
+                || ! rename($temporal, $disco->path($ruta))) {
+                throw new RuntimeException('No fue posible guardar el comprobante local.');
+            }
+        } finally {
+            if (is_file($temporal)) {
+                unlink($temporal);
+            }
+        }
+    }
+
+    public function xml(array $doc, array $detalles): string
+    {
+        $cdata = static fn (string $texto): string => str_replace(']]>', ']]]]><![CDATA[>', $texto);
+        $receptor = $doc['receptor'];
+        $empresa = (new Company)->setRuc($doc['ruc'])->setRazonSocial($cdata($doc['emisor']))
+            ->setAddress((new Address)->setCodigoPais('PE')->setCodLocal('0000')
+                ->setDireccion($cdata($doc['direccion'])));
+        $cliente = (new Client)->setTipoDoc($receptor['tipo'])->setNumDoc($receptor['documento'])
+            ->setRznSocial($cdata($receptor['nombre']));
+        $detalle = array_map(static fn (array $fila) => (new SaleDetail)
+            ->setCodProducto((string) $fila['id_venta_individual'])->setDescripcion($cdata($fila['descripcion']))
+            ->setUnidad($fila['codigo_unidad'])->setCantidad((float) $fila['cantidad'])
+            ->setMtoValorUnitario((float) $fila['valor_unitario'])->setMtoPrecioUnitario((float) $fila['precio_unitario'])
+            ->setTipAfeIgv($fila['codigo_afectacion_sunat'])->setMtoBaseIgv((float) $fila['base_imponible'])
+            ->setMtoValorVenta((float) $fila['base_imponible'])->setIgv((float) $fila['igv'])
+            ->setPorcentajeIgv($fila['codigo_afectacion_sunat'] === '10' ? 18 : 0)
+            ->setTotalImpuestos((float) $fila['igv']), $detalles);
+
+        // Greenter recibe float para serializar. La aritmética y el almacenamiento usan decimales.
+        $modelo = (new Invoice)->setUblVersion('2.1')->setTipoOperacion('0101')
+            ->setTipoDoc($doc['tipo'] === 1 ? '01' : '03')->setSerie($doc['serie'])
+            ->setCorrelativo((string) $doc['correlativo'])->setFechaEmision($doc['fecha'])
+            ->setTipoMoneda('PEN')->setCompany($empresa)->setClient($cliente)
+            ->setMtoOperGravadas((float) $doc['bases']['10'])->setMtoOperExoneradas((float) $doc['bases']['20'])
+            ->setMtoOperInafectas((float) $doc['bases']['30'])->setMtoIGV((float) $doc['igv'])
+            ->setTotalImpuestos((float) $doc['igv'])->setValorVenta((float) $doc['base'])
+            ->setSubTotal((float) $doc['total'])->setMtoImpVenta((float) $doc['total'])->setDetails($detalle)
+            ->setLegends([(new Legend)->setCode('1000')->setValue(
+                (new NumeroALetras)->toInvoice((float) $doc['total'], 2, 'SOLES')
+            )]);
+        if ($doc['tipo'] === 1) {
+            $modelo->setFormaPago(new FormaPagoContado);
+        }
+
+        $xml = (new InvoiceBuilder)->build($modelo);
+        $dom = new \DOMDocument;
+        if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');
+        }
+        if ((string) config('comprobantes.ruc_certificado') === $doc['ruc']) {
+            return $this->firmar($xml, $doc['ruc']);
+        }
+        $extensiones = $dom->getElementsByTagNameNS(SignedXml::EXT_NS, 'UBLExtensions')->item(0);
+        $extensiones?->parentNode->removeChild($extensiones);
+        $firma = $dom->getElementsByTagNameNS('urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2', 'Signature')->item(0);
+        $firma?->parentNode->removeChild($firma);
+
+        return $dom->saveXML();
+    }
+
+    public function pdf(array $doc, array $detalles, string $papel = '80'): string
+    {
+        $pdf = new Dompdf(new Options(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']));
+        $alto = min(260, 118 + count($detalles) * 16);
+        $pdf->setPaper($papel === 'a4' ? 'A4' : [0, 0, (int) $papel * 72 / 25.4, $alto * 72 / 25.4]);
+        $pdf->loadHtml(view('comprobantes.ticket', compact('doc', 'detalles', 'papel'))->render(), 'UTF-8');
+        $pdf->render();
+
+        return $pdf->output();
+    }
+
+    private function firmar(string $xml, string $ruc): string
+    {
+        $ruta = storage_path('certificates/'.$ruc.'.p12');
+        $p12 = is_readable($ruta) ? file_get_contents($ruta) : false;
+        $certificado = [];
+        abort_unless($p12 && @openssl_pkcs12_read($p12, $certificado, (string) config('comprobantes.clave_certificado'))
+            && isset($certificado['cert'], $certificado['pkey']), 409, 'El certificado local del emisor no se pudo abrir.');
+        $metadata = openssl_x509_parse($certificado['cert']);
+        abort_unless($metadata && $metadata['validFrom_time_t'] <= time() && $metadata['validTo_time_t'] >= time()
+            && openssl_x509_check_private_key($certificado['cert'], $certificado['pkey']), 409,
+            'El certificado local no está vigente o su clave privada no corresponde.');
+        $firmador = new SignedXml;
+        $firmador->setCertificate($certificado['cert']."\n".$certificado['pkey']);
+
+        return $firmador->signXml($xml);
+    }
+}

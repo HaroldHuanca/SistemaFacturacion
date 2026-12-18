@@ -429,8 +429,8 @@ CREATE VIEW vw_stock_alertas AS
  SELECT e.*, p.descripcion, (e.cantidad<0) AS stock_negativo, (e.cantidad<=e.stock_minimo) AS stock_bajo
  FROM tbl_existencias e JOIN tbl_productos p ON p.id=e.id_producto;
 CREATE VIEW vw_ventas_pendientes_emision AS
- SELECT v.* FROM tbl_ventas v LEFT JOIN tbl_comprobante_ventas cv ON cv.id_venta=v.id
- WHERE v.estado=1 AND v.id_cierre IS NULL AND cv.id_venta IS NULL;
+ SELECT v.* FROM tbl_ventas v
+ WHERE v.estado=1 AND v.id_cierre IS NULL AND v.estado_fiscal<>2;
 
 -- Operacion atomica de referencia para el caso de UNA venta real de una sola linea.
 -- El backend solo debe invocarla tras confirmar que el escaneo representa una venta pagada.

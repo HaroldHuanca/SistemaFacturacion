@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { confirmar } from './feedback'
 
-type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; total: string; cobrado: string }
+type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; total: string; cobrado: string; comprobante: number | null }
 const columnas = ['Venta', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal']
 const puedeCerrar = document.querySelector<HTMLMetaElement>('meta[name="puede-cerrar-caja"]')?.content === '1'
 const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
@@ -100,7 +100,16 @@ onMounted(() => cargar())
                             <button v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0" type="button"
                                 class="block underline" :disabled="ocupado" @click="cobrar(venta)">Pago recibido</button>
                         </td>
-                        <td class="p-3">{{ venta.estado }}</td><td class="p-3">{{ venta.estado_fiscal }}</td>
+                        <td class="p-3">{{ venta.estado }}</td>
+                        <td class="p-3">
+                            <template v-if="venta.comprobante">
+                                <span class="block">Vista previa local</span>
+                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-a4'" target="_blank" rel="noopener" class="mr-2 underline">PDF A4</a>
+                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-58'" target="_blank" rel="noopener" class="mr-2 underline">PDF 58 mm</a>
+                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/xml'" class="underline">XML</a>
+                            </template>
+                            <template v-else>{{ venta.estado_fiscal }}</template>
+                        </td>
                     </tr>
                     <tr v-if="!historial?.data.length"><td colspan="8" class="p-4">{{ ocupado ? 'Consultando…' : 'No hay ventas para mostrar.' }}</td></tr>
                 </tbody>

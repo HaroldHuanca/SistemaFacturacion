@@ -12,7 +12,7 @@
 
 Disponible la carga del catálogo histórico a la base aislada del piloto. Importa productos y terceros desde el respaldo privado y conserva el inventario ya probado. [Importación del catálogo histórico](IMPORTAR_CATALOGO_PILOTO.md).
 
-**Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma en el historial. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).
+**Venta directa operativa.** La pantalla registra cabecera, detalles y salidas de inventario con una sola transacción. El efectivo se confirma al registrar la venta directa. Aplica la migración de ventas directas antes de arrancar. [Interfaz de caja](INTERFAZ_CAJA.md).
 
 Lectores USB permite autorizar cada equipo en el escritorio de Linux y probar su lectura antes de activarlo. Instalar una vez el asistente local de Polkit en la PC de caja. [Lectores USB](LECTORES_USB.md).
 
@@ -69,3 +69,13 @@ El cierre interno ya está disponible en **Historial de ventas**. El siguiente c
 Compilar y conectar la caja según [ANDROID_CAJA.md](ANDROID_CAJA.md). El siguiente incremento es probar el recorrido completo en teléfonos Android sobre una base de pruebas, incluyendo cámara, permisos, sincronización con la web y recuperación ante una interrupción Wi-Fi.
 
 Para publicar los cambios de Android, incluye `android/` con el código fuente, los archivos Gradle y el Wrapper. La configuración de Git excluye los paquetes generados y los archivos locales de cada equipo. El README reúne las guías de prueba y los datos que conviene incluir en los reportes de GitHub.
+
+## Continuidad de comprobantes locales
+
+Aplica la migración en el piloto y prueba B001 y F001 con datos ficticios, papel A4 y 58 mm con las impresoras del local. Comprueba que el historial muestre el pago en efectivo desde el registro y que un reintento conserve un único pago. Confirma con el contador el tratamiento de los lotes de cierre y las afectaciones pendientes antes de la homologación. [Configuración y pruebas de comprobantes](COMPROBANTES_LOCALES.md)
+
+## Inicio del piloto con caja limpia
+
+Reanuda las pruebas en `tiendadb_piloto_limpio`. La ruta de documentos del piloto está separada del archivo anterior. El primer recorrido debe registrar y visualizar una boleta B001-1 y una factura F001-1, confirmar el efectivo en el historial y probar ambos tamaños de impresión. Los IDs de ventas individuales también comienzan en 1. Recarga las pantallas del piloto antes de usar la caja para descartar selecciones de la sesión anterior.
+
+La [guía de preparación para SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md) reúne la lista para la visita al local, la carga del emisor en otra PC y la revisión de los XML de prueba.

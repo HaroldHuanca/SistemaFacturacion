@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Modules\Facturacion\Application\ArchivosComprobante;
+use App\Modules\Facturacion\Application\DatosComprobante;
+use App\Modules\Facturacion\Application\ImprimirComprobanteLocal;
+use Brick\Math\BigDecimal;
+use DateTimeImmutable;
+use DOMDocument;
+use DOMXPath;
+use Greenter\XMLSecLibs\Sunat\SignedXml;
+use Illuminate\Support\Facades\File;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class ComprobanteLocalTest extends TestCase
+{
+    public function test_tax_breakdown_and_ubl_for_both_document_types(): void
+    {
+        $detalles = $this->detalles();
+        $this->assertSame(['10', '20', '30'], array_column($detalles, 'codigo_afectacion_sunat'));
+        $this->assertSame(['0.38', '0.00', '0.00'], array_column($detalles, 'igv'));
+        $this->assertSame(['2.12', '2.50', '2.50'], array_column($detalles, 'base_imponible'));
+
+        foreach ([1 => 'F001', 3 => 'B001'] as $tipo => $serie) {
+            $archivos = new ArchivosComprobante;
+            $doc = $this->documento($tipo, $serie);
+            $dom = new DOMDocument;
+            $this->assertTrue($dom->loadXML($archivos->xml($doc, $detalles), LIBXML_NONET));
+            $xpath = new DOMXPath($dom);
+            $xpath->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+            $this->assertSame('2.1', $xpath->evaluate('string(//cbc:UBLVersionID)'));
+            $this->assertSame($serie.'-1', $xpath->evaluate('string(//cbc:ID)'));
+            $this->assertSame('0'.$tipo, $xpath->evaluate('string(//cbc:InvoiceTypeCode)'));
+            $this->assertSame('7.50', $xpath->evaluate('string(//cbc:PayableAmount)'));
+            $this->assertStringStartsWith('%PDF-', $archivos->pdf($doc, $detalles));
+        }
+    }
+
+    public function test_rejects_unclassified_product_and_unidentified_invoice_customer(): void
+    {
+        $datos = new DatosComprobante;
+        try {
+            $datos->detalle((object) ['afectacion' => 4, 'descripcion_producto' => 'Producto ficticio']);
+            $this->fail('La afectación pendiente debe bloquear el comprobante.');
+        } catch (HttpException $error) {
+            $this->assertSame(422, $error->getStatusCode());
+        }
+
+        $this->expectException(HttpException::class);
+        $this->expectExceptionMessage('Selecciona un cliente con RUC');
+        $datos->receptor((object) ['tipo_documento' => 0, 'documento' => null], 1, BigDecimal::of('7.50'));
+    }
+
+    public function test_print_formats_use_a4_and_58_mm_without_changing_the_xml(): void
+    {
+        $archivos = new ArchivosComprobante;
+        $xml = $archivos->xml($this->documento(3, 'B001'), $this->detalles());
+        $impresion = new ImprimirComprobanteLocal($archivos);
+
+        $this->assertStringContainsString('/MediaBox [0.000 0.000 595.280 841.890]', $impresion->generar($xml, 'a4'));
+        $this->assertStringContainsString('/MediaBox [0.000 0.000 164.409 ', $impresion->generar($xml, '58'));
+    }
+
+    public function test_signs_with_an_isolated_pkcs12_and_verifies_integrity(): void
+    {
+        $antes = storage_path();
+        $temporal = sys_get_temp_dir().'/p12-piloto-'.bin2hex(random_bytes(8));
+        $this->app->useStoragePath($temporal);
+        File::makeDirectory(storage_path('certificates'), 0700, true);
+        try {
+            $doc = $this->documento(3, 'B001');
+            config(['comprobantes.ruc_certificado' => $doc['ruc'], 'comprobantes.clave_certificado' => 'ficticia']);
+            $privada = openssl_pkey_new(['private_key_bits' => 2048]);
+            $solicitud = openssl_csr_new(['commonName' => $doc['ruc']], $privada);
+            $x509 = openssl_csr_sign($solicitud, null, $privada, 1);
+            $this->assertTrue(openssl_pkcs12_export_to_file(
+                $x509, storage_path('certificates/'.$doc['ruc'].'.p12'), $privada, 'ficticia'
+            ));
+            $xml = (new ArchivosComprobante)->xml($doc, $this->detalles());
+            $this->assertTrue((new SignedXml)->verifyXml($xml));
+        } finally {
+            $this->app->useStoragePath($antes);
+            File::deleteDirectory($temporal);
+        }
+    }
+
+    private function detalles(): array
+    {
+        $datos = new DatosComprobante;
+
+        return array_map(fn (int $afectacion) => $datos->detalle((object) [
+            'id' => $afectacion, 'afectacion' => $afectacion, 'descripcion_producto' => 'Producto ]]> ficticio',
+            'nombre_presentacion' => 'Paquete', 'factor_conversion' => '6.000', 'unidad' => 'NIU',
+            'importe' => '2.50', 'cantidad' => '1.000', 'precio_venta' => '2.5000', 'descuento' => '0.00',
+        ]), [1, 2, 3]);
+    }
+
+    private function documento(int $tipo, string $serie): array
+    {
+        return [
+            'tipo' => $tipo, 'serie' => $serie, 'correlativo' => 1, 'fecha' => new DateTimeImmutable('2026-12-18T07:00:00-05:00'),
+            'ruc' => '20123456786', 'emisor' => 'Emisor ficticio', 'direccion' => 'Dirección ficticia',
+            'receptor' => ['tipo' => '6', 'documento' => '20987654320', 'nombre' => 'Cliente ficticio'],
+            'bases' => ['10' => '2.12', '20' => '2.50', '30' => '2.50'], 'igv' => '0.38',
+            'base' => '7.12', 'total' => '7.50',
+        ];
+    }
+}

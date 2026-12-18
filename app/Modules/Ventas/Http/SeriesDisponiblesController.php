@@ -26,7 +26,7 @@ class SeriesDisponiblesController
 
                 return [
                     'id' => (int) $serie->id, 'tipo' => (int) $serie->tipo, 'serie' => $serie->serie,
-                    'emisor' => $serie->razon_social, 'siguiente' => $ultimoUsado < 4294967295 ? $ultimoUsado + 1 : null,
+                    'emisor' => $serie->razon_social, 'siguiente' => $ultimoUsado < 99999999 ? $ultimoUsado + 1 : null,
                 ];
             });
 

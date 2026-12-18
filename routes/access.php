@@ -4,6 +4,7 @@ use App\Modules\Acceso\Http\EnsureActiveUser;
 use App\Modules\Acceso\Http\SellerController;
 use App\Modules\Acceso\Http\SessionController;
 use App\Modules\Compras\Http\CompraController;
+use App\Modules\Facturacion\Http\ComprobanteLocalController;
 use App\Modules\Inventario\Http\InventarioController;
 use App\Modules\Lectores\Http\DispositivosLinuxController;
 use App\Modules\Lectores\Http\LectorController;
@@ -61,6 +62,8 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::post('/ventas/{venta}/cobro', [VentaDirectaController::class, 'cobrar'])->whereNumber('venta');
         Route::post('/ventas/cierre', CierreCajaController::class)->middleware('can:ajustar-inventario');
         Route::get('/ventas/series', SeriesDisponiblesController::class);
+        Route::get('/comprobantes/{comprobante}/{formato}', ComprobanteLocalController::class)
+            ->whereNumber('comprobante')->whereIn('formato', ['pdf', 'xml', 'pdf-a4', 'pdf-58']);
         Route::get('/ventas-individuales', [VentaIndividualController::class, 'index']);
         Route::post('/ventas-individuales', [VentaIndividualController::class, 'store']);
         Route::post('/ventas-individuales/cobros', [VentaIndividualController::class, 'cobrarSeleccion']);

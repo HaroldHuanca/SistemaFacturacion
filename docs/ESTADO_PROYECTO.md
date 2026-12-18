@@ -94,3 +94,11 @@ El módulo `android/` incorpora acceso, dirección LAN configurable, búsqueda, 
 La versión 0.1.1 reduce el visor de cámara y centra el área de lectura a la mitad del ancho del teléfono en vertical. Queda pendiente comprobar el encuadre con códigos impresos en el teléfono del piloto.
 
 La versión 0.1.1 compila y pasa Android Lint. El repositorio conserva los archivos necesarios para reconstruir el APK desde una copia limpia. La prueba de cámara en un teléfono y los comentarios del piloto siguen pendientes.
+
+## Comprobantes locales del 18/12/2026
+
+La venta directa registra el efectivo al guardar, reserva correlativo y genera XML UBL 2.1 y PDF local. Ventas e Historial permiten imprimir en A4 o 58 mm. Se verificaron ambos tipos de documento, el cálculo del IGV, el bloqueo de POR_REVISAR, el rechazo de una factura sin RUC y el reintento idempotente en MariaDB aislada. El estado fiscal sigue pendiente. Falta probar la impresora del local y homologar. [Guía de comprobantes locales](COMPROBANTES_LOCALES.md)
+
+## Base limpia de caja del 18/12/2026
+
+La caja de desarrollo usa la copia `tiendadb_piloto_limpio`. Se vaciaron las operaciones de venta, cobro, cierre, comprobantes y lecturas de caja en la copia. Se retiró el efecto de las ventas de prueba sobre 14 existencias y se concilió el saldo con el último movimiento vigente. El catálogo, los accesos, los lectores y la compra anterior se conservaron. Los IDs de las operaciones vaciadas y las series B001 y F001 empiezan en 1. La base original y sus documentos se conservaron junto con un respaldo local privado.

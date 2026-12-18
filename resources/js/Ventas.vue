@@ -8,7 +8,7 @@ import { avisoSonoro, confirmar } from './feedback'
 
 type Producto = { id: number; descripcion: string; activo: boolean }
 type Presentacion = { id: number; nombre: string; codigo_barras: string | null; precio_venta: string; activo: boolean }
-type Cliente = { id: number; nombre: string; documento: string | null }
+type Cliente = { id: number; nombre: string; documento: string | null; tipo_documento: number }
 type Fila = Presentacion & { producto: string; cantidad: string }
 const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
 const tipo = ref<'boleta' | 'factura'>('boleta')
@@ -29,6 +29,7 @@ const filas = ref<Fila[]>([])
 const ocupado = ref(false)
 const error = ref('')
 const salida = ref('')
+const comprobante = ref<number | null>(null)
 const operario = document.querySelector<HTMLMetaElement>('meta[name="usuario-caja"]')?.content ?? ''
 const clavePendiente = 'venta-directa-pendiente:' + operario
 const pendiente = ref<SolicitudVenta>()
@@ -92,7 +93,12 @@ async function buscarPorLector(codigo: string) {
 async function seleccionar(producto: Producto, codigo: string) {
     let directa: Presentacion | undefined
     await run(async () => {
-        const data = await api<Producto & { presentaciones: Presentacion[] }>('/api/v1/productos/' + producto.id)
+        const data = await api<Producto & { afectacion: number; presentaciones: Presentacion[] }>('/api/v1/productos/' + producto.id)
+        elegido.value = undefined
+        opciones.value = []
+        if (![1, 2, 3].includes(Number(data.afectacion))) {
+            throw new Error('El producto «' + data.descripcion + '» tiene una afectación pendiente. Consulta al contador.')
+        }
         elegido.value = data
         opciones.value = data.presentaciones.filter(item => item.activo)
         directa = opciones.value.find(item => item.codigo_barras === codigo) ?? (opciones.value.length === 1 ? opciones.value[0] : undefined)
@@ -152,21 +158,23 @@ async function registrar() {
             serie: serie.value?.id ?? null,
             lineas: filas.value.map(fila => ({ presentacion: fila.id, cantidad: fila.cantidad, precio: fila.precio_venta })),
         }
-        if (!await confirmar('Registrar venta', 'Se descontará el stock de esta venta por S/ ' + total.value + '.', 'Registrar')) return
+        if (!await confirmar('Registrar venta', 'Confirma que recibiste S/ ' + total.value + ' en efectivo.', 'Registrar venta')) return
         sessionStorage.setItem(clavePendiente, JSON.stringify(solicitud))
         pendiente.value = solicitud
     }
 
     try {
-        const venta = await api<{ id: number; total: string; advertencia_stock?: boolean }>('/api/v1/ventas', pendiente.value)
+        const venta = await api<{ id: number; total: string; comprobante: number | null; cobrada: boolean; advertencia_stock?: boolean }>('/api/v1/ventas', pendiente.value)
         sessionStorage.removeItem(clavePendiente)
         pendiente.value = undefined
         filas.value = []
         opciones.value = []
         elegido.value = undefined
-        salida.value = 'Venta #' + venta.id + ' registrada por S/ ' + venta.total + ' · Pendiente de cobro.'
+        salida.value = 'Venta #' + venta.id + ' registrada por S/ ' + venta.total + (venta.cobrada ? ' · Pagada en efectivo.' : ' · Pendiente de cobro.')
+        comprobante.value = venta.comprobante
         if (venta.advertencia_stock) salida.value += ' Hay productos con stock negativo.'
         avisoSonoro('success')
+        await cargarSeries()
         await nextTick()
     } catch (fallo) {
         if (fallo instanceof ErrorApi && [409, 422].includes(fallo.estado)) {
@@ -189,9 +197,14 @@ onMounted(() => run(async () => {
 <template>
     <main class="mx-auto max-w-6xl px-5 pb-12">
         <h1 class="text-2xl font-semibold">Ventas</h1>
-        <p class="mt-2 rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-950">Las ventas se registran pendientes de cobro. Confirma el efectivo desde Historial de ventas.</p>
+        <p class="mt-2 text-sm text-slate-600">Registra la venta cuando recibas el efectivo.</p>
         <p v-if="error" role="alert" class="mt-3 text-red-800">{{ error }}</p>
         <p v-if="salida" role="status" class="mt-3 rounded-lg bg-white p-3">{{ salida }}
+            <template v-if="comprobante">
+                <a :href="'/api/v1/comprobantes/' + comprobante + '/pdf-a4'" target="_blank" rel="noopener" class="ml-2 underline">Ver e imprimir A4</a>
+                <a :href="'/api/v1/comprobantes/' + comprobante + '/pdf-58'" target="_blank" rel="noopener" class="ml-2 underline">Ver e imprimir 58 mm</a>
+                <a :href="'/api/v1/comprobantes/' + comprobante + '/xml'" class="ml-2 underline">Descargar XML</a>
+            </template>
             <a href="/ventas/historial" class="ml-2 underline">Ver historial</a>
         </p>
         <p v-if="pendiente" role="status" class="mt-3 rounded-lg bg-amber-50 p-3">Reintenta el registro para verificar el resultado de la última venta.</p>
@@ -211,7 +224,8 @@ onMounted(() => run(async () => {
                 <p v-if="serie?.siguiente != null" class="text-sm text-slate-600">
                     Próximo correlativo al emitir <strong>{{ serie.siguiente }}</strong>
                 </p>
-                <p class="text-sm text-slate-600">La emisión del comprobante queda pendiente.</p>
+                <p class="text-sm text-slate-600">Se genera una vista previa local del comprobante.</p>
+                <p v-if="!serie" class="text-sm text-red-800">Activa una serie del tipo seleccionado para registrar.</p>
                 <BusquedaSugerida etiqueta="Buscar cliente" :buscar="buscarClientes" :texto="item => item.nombre + (item.documento ? ' · ' + item.documento : '')"
                     @seleccionar="cliente = $event" @error="error = $event" />
                 <p class="text-sm">Cliente: <strong>{{ cliente?.nombre ?? 'clientehabitual' }}</strong>
@@ -251,7 +265,7 @@ onMounted(() => run(async () => {
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4">
                     <strong>Total S/ {{ total }}</strong>
-                    <button class="access-button" type="button" :disabled="ocupado || (!filas.length && !pendiente)" @click="run(registrar).then(() => nextTick(() => buscador?.focus()))">{{ pendiente ? 'Reintentar registro' : 'Registrar venta' }}</button>
+                    <button class="access-button" type="button" :disabled="ocupado || (!pendiente && (!filas.length || !serie || serie.siguiente === null))" @click="run(registrar).then(() => nextTick(() => buscador?.focus()))">{{ pendiente ? 'Reintentar registro' : 'Registrar venta' }}</button>
                 </div>
             </section>
         </div>

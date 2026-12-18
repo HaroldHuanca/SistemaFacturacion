@@ -38,6 +38,13 @@ return [
             'report' => false,
         ],
 
+        'comprobantes' => [
+            'driver' => 'local',
+            'root' => env('COMPROBANTES_DIRECTORIO', storage_path('documentos')),
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

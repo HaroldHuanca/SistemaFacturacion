@@ -22,3 +22,7 @@
 ## Caja móvil Android
 
 El cliente Kotlin usa Retrofit con las sesiones de acceso existentes. Obtiene el token CSRF por API y mantiene las cookies en memoria. La cámara usa ZXing localmente y consulta solo códigos de barras exactos de presentaciones activas. Las altas y cobros conservan su UUID durante el reintento. El servidor aplica permisos, inventario y reglas de caja tanto a la web como a Android.
+
+## Comprobantes generados en el servidor
+
+Greenter genera UBL 2.1 y firma XML con PKCS#12 cuando está configurado. Dompdf genera la vista previa térmica. La aritmética se realiza con BigDecimal y se convierte a los tipos de Greenter en la serialización. Se conserva la numeración V3 con bloqueo de serie, una asignación por venta y archivos privados publicados antes del commit. Los documentos locales mantienen el estado fiscal pendiente. [Comprobantes locales](COMPROBANTES_LOCALES.md)
