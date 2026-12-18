@@ -5,8 +5,8 @@ import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
 
 type Presentacion = { id: number; descripcion: string; nombre: string; precio_venta: string; unidad_fraccionable: boolean }
-type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; seleccionable: boolean }
-type Page<T> = { aviso_usb: number | null; data: T[]; current_page: number; last_page: number; total: number }
+type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean }
+type Page<T> = { aviso_usb: number | null; audio_aviso_usb: boolean; data: T[]; current_page: number; last_page: number; total: number }
 type Group = { ventas: number[]; solicitud_id: string }
 type Pending = { lectura_usb?: number; presentacion: number; cantidad: string; solicita_comprobante: boolean | null; solicitud_id: string }
 
@@ -24,6 +24,8 @@ let background = false
 let salesRequest = 0
 const canVoid = document.querySelector<HTMLMetaElement>('meta[name="puede-anular"]')?.content === '1'
 const voiding = ref<Sale>()
+const motivosAnulacion = ['Producto en mal estado', 'No pagó', 'Producto equivocado', 'Digitación incorrecta']
+const motivoSeleccionado = ref('')
 const reason = ref('')
 const refunded = ref(false)
 
@@ -54,7 +56,7 @@ class RequestError extends Error {
     }
 }
 
-async function request<T>(path: string, body?: Pending | Group | { efectivo_confirmado: true } | { reembolso_confirmado: true; motivo: string }): Promise<T> {
+async function request<T>(path: string, body?: Pending | Group | { efectivo_confirmado: true } | { reembolso_confirmado?: true; motivo: string }): Promise<T> {
     const response = await fetch(path, {
         method: body ? 'POST' : 'GET',
         signal: AbortSignal.timeout(15000),
@@ -113,10 +115,11 @@ async function refreshSales(page = 1, automatic = false) {
     const data = await request<Page<Sale>>(salePath + '?' + parameters)
     if (version !== salesRequest || fecha !== appliedDate.value || (automatic && busy.value)) return
     sales.value = data
-    if (data.aviso_usb && data.aviso_usb > ultimoAviso && !document.hidden) {
+    if (data.aviso_usb && data.aviso_usb !== ultimoAviso && !document.hidden) {
         ultimoAviso = data.aviso_usb
         sessionStorage.setItem(claveAviso, String(ultimoAviso))
-        productoNoEncontrado()
+        error.value = 'Producto no encontrado.'
+        if (data.audio_aviso_usb) avisoSonoro('error')
     }
     if (!group.value) {
         for (const venta of data.data) {
@@ -213,18 +216,24 @@ async function collectSelection() {
 
 function beginVoid(sale: Sale) {
     voiding.value = sale
+    motivoSeleccionado.value = ''
     reason.value = ''
     refunded.value = false
 }
 
 function voidSale() {
-    if (!voiding.value || !refunded.value) return
     const sale = voiding.value
+    const motivo = motivoSeleccionado.value === 'otro' ? reason.value.trim() : motivoSeleccionado.value
+    if (!sale || !motivo || (sale.cobrada && !refunded.value)) return
 
     return run(async () => {
-        await request(salePath + '/' + sale.id + '/anulacion', { reembolso_confirmado: true, motivo: reason.value })
+        const resultado = await request<{ lineas_anuladas?: number }>(salePath + '/' + sale.id + '/anulacion', {
+            motivo, reembolso_confirmado: sale.cobrada ? true : undefined,
+        })
         voiding.value = undefined
-        message.value = 'Venta #' + sale.id + ' anulada. La devolución quedó registrada.'
+        message.value = (resultado.lineas_anuladas ?? 1) > 1
+            ? 'Cobro conjunto anulado. Se repuso el inventario de todas las líneas.'
+            : 'Venta #' + sale.id + ' anulada. Se repuso el inventario.'
         await refreshSales(sales.value?.current_page)
     })
 }
@@ -289,12 +298,20 @@ onUnmounted(() => window.clearInterval(timer))
             </div>
             <form v-if="voiding" class="mt-4 space-y-3 rounded-xl border border-slate-300 bg-white p-5" @submit.prevent="voidSale">
                 <h3 class="font-semibold">Anular venta #{{ voiding.id }}</h3>
+                <p v-if="voiding.lineas_anulacion > 1">Se anularán las {{ voiding.lineas_anulacion }} líneas del cobro.</p>
                 <label class="block">Motivo de anulación
+                    <select v-model="motivoSeleccionado" class="access-input mt-1" required>
+                        <option value="" disabled>Selecciona un motivo</option>
+                        <option v-for="motivo in motivosAnulacion" :key="motivo" :disabled="motivo === 'No pagó' && !!voiding.cobrada">{{ motivo }}</option>
+                        <option value="otro">Otro motivo</option>
+                    </select>
+                </label>
+                <label v-if="motivoSeleccionado === 'otro'" class="block">Describe el motivo
                     <input v-model="reason" class="access-input mt-1" maxlength="255" required>
                 </label>
-                <label class="flex items-center gap-2"><input v-model="refunded" type="checkbox" required> Confirmo que devolví los S/ {{ voiding.importe }} en efectivo.</label>
+                <label v-if="voiding.cobrada" class="flex items-center gap-2"><input v-model="refunded" type="checkbox" required> Confirmo que devolví los S/ {{ voiding.importe_anulacion }} en efectivo.</label>
                 <div class="flex gap-3">
-                    <button class="access-button" :disabled="busy || !refunded">Anular venta</button>
+                    <button class="access-button" :disabled="busy || !motivoSeleccionado || (!!voiding.cobrada && !refunded)">Anular venta</button>
                     <button type="button" class="underline" :disabled="busy" @click="voiding = undefined">Cerrar</button>
                 </div>
             </form>

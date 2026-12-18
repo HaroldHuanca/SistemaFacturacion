@@ -8,7 +8,7 @@ Después de agregar una línea en Ventas individuales, Ventas o Compras, el foco
 
 Busca por descripción, código interno o código de barras. La tabla muestra primero las filas más recientes y consulta el estado periódicamente mientras la pestaña está visible. Marca filas pendientes de una misma venta y usa **Pago recibido**. El total aparece en una barra fija. La API confirma todos los pagos y conserva el vínculo de la selección con las ventas originales. Un reintento recupera el resultado con el mismo UUID. Si otra terminal cobró una fila, la operación completa se rechaza. La API está disponible para la futura interfaz Android.
 
-`POST /api/v1/ventas-individuales/cobros` recibe `ventas` (IDs de filas del día comercial) y `solicitud_id` (UUID v4). Las filas deben pertenecer a un solo almacén. Los movimientos de salida existentes se conservan. El procedimiento de devolución completa de una selección con varias filas queda pendiente.
+`POST /api/v1/ventas-individuales/cobros` recibe `ventas` (IDs de filas del día comercial) y `solicitud_id` (UUID v4). Las filas deben pertenecer a un solo almacén. Los movimientos de salida existentes se conservan. Un administrador puede anular una captura pendiente o devolver un cobro completo, incluidas todas las filas de una selección vigente.
 
 ### Voz de caja
 

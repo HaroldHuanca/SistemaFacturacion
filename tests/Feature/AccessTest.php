@@ -36,6 +36,10 @@ class AccessTest extends TestCase
         $seller = $this->seller();
 
         $this->getJson('/api/v1/sesion')->assertUnauthorized();
+        $csrf = $this->getJson('/api/v1/sesion/csrf')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')->json('csrf_token');
+        $this->assertSame(session()->token(), $csrf);
+        $this->assertNotEmpty($csrf);
         $this->postJson('/api/v1/sesion', [
             'nombre_usuario' => $seller->nombre_usuario,
             'password' => self::PASSWORD,

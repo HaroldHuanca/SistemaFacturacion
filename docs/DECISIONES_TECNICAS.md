@@ -18,3 +18,7 @@
 - La detección USB separa candidatos observados de lectores autorizados. `tbl_lectores_linux` vincula a `tbl_dispositivos` la huella de un dispositivo físico aprobado. El agente local refresca candidatos de udev, comprueba la identidad y abre evdev solo para lectores activos. Un teclado USB sin señales de lector requiere autorización local de su ruta y confirmación del administrador en la aplicación.
 - Los registros históricos mantienen sus vínculos. Las capturas nuevas tienen cabecera opcional y el cobro se vincula a sus filas. El cierre por día y almacén crea cabeceras internas en revisión, sin duplicar stock o efectivo. Consultar [Plan de caja](PLAN_CAJA.md).
 - El anunciador usa una caché privada de WAV por frase, locutora y versión del modelo (nombre, tamaño y fecha de modificación del modelo y su configuración). La clave SHA-256 excluye el producto y la venta. Dentro de un mismo proceso, las solicitudes simultáneas comparten la síntesis y cada venta conserva su reproducción. El archivo se publica mediante reemplazo atómico. La caché persiste sin caducidad automática.
+
+## Caja móvil Android
+
+El cliente Kotlin usa Retrofit con las sesiones de acceso existentes. Obtiene el token CSRF por API y mantiene las cookies en memoria. La cámara usa ZXing localmente y consulta solo códigos de barras exactos de presentaciones activas. Las altas y cobros conservan su UUID durante el reintento. El servidor aplica permisos, inventario y reglas de caja tanto a la web como a Android.

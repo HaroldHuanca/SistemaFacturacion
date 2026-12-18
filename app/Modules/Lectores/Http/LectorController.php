@@ -223,7 +223,9 @@ class LectorController
         if ($venta === null) {
             $cache = Cache::store('file');
             $audioLocal = $cache->has('ventas-individuales-audio-local');
-            $cache->put('lectores-aviso-desconocido', (int) $lectura->id, 12);
+            $cache->put('lectores-aviso-desconocido', [
+                'id' => (int) $lectura->id, 'audio_navegador' => $audioLocal,
+            ], 12);
         }
 
         return response()->json(['recibida' => true, 'venta_individual' => $venta, 'audio_navegador' => $audioLocal,

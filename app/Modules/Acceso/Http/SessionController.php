@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\Auth;
 
 class SessionController
 {
+    public function token(Request $request): JsonResponse
+    {
+        return response()->json(['csrf_token' => $request->session()->token()]);
+    }
+
     public function store(Request $request, AuthenticateUser $authenticate): JsonResponse
     {
         $data = $request->validate([

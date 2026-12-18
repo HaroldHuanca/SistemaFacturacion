@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+El buscador de caja admite la ñ. Los administradores pueden anular capturas pendientes y devolver el importe completo de cobros individuales o conjuntos antes del cierre. [Ventas individuales](VENTAS_INDIVIDUALES.md).
+
+**Validación en desarrollo.** Se aplicó la migración de ventas directas a la base local. En MariaDB aislada se probaron por HTTP dos lectores simulados, el registro manual y la señal que evita duplicar el tono de error. Piper generó los audios de precio, cantidad y dos voces en una caché temporal. Pasaron 26 pruebas de Laravel, cuatro pruebas de Python y la compilación web. Quedan pendientes la medición desde el escaneo físico y la comparación del volumen en la PC de caja.
+
 **Voz de caja (17/12/2026).** El anunciador guarda los precios al primer uso y reutiliza los audios en ventas individuales. Queda pendiente medir la latencia completa en caja.
 
 **Lectores USB (17/12/2026).** Ventas individuales comparte el aviso «Producto no encontrado» y el sonido de error entre teclado y lector USB. El aviso usa un WAV estéreo normalizado y el navegador lo reproduce al 100 % cuando el sonido está habilitado.
@@ -82,3 +86,11 @@ Se incorporaron 24 categorías, 1 077 productos, 1 077 presentaciones y el mismo
 - V3: carga íntegra y pruebas sintéticas documentadas en [VALIDACION_V3.md](VALIDACION_V3.md). El manejo del error transitorio 1020 queda para el corte de ventas.
 - Git: rama inicial sin commits y sin archivos en el índice. `.env` está ignorado y la plantilla es visible para Git. Se preservaron `.env`, `AGENTS.md`, el SQL V3 y sus reglas.
 - Durante la Fase 0 se mantuvo el alcance de infraestructura.
+
+## Piloto Android de ventas individuales
+
+El módulo `android/` incorpora acceso, dirección LAN configurable, búsqueda, cámara, consulta por fecha, cobro por selección y anulación autorizada. Comparte las operaciones de caja con la web. La guía de compilación, conexión y pruebas está en [ANDROID_CAJA.md](ANDROID_CAJA.md).
+
+La versión 0.1.1 reduce el visor de cámara y centra el área de lectura a la mitad del ancho del teléfono en vertical. Queda pendiente comprobar el encuadre con códigos impresos en el teléfono del piloto.
+
+La versión 0.1.1 compila y pasa Android Lint. El repositorio conserva los archivos necesarios para reconstruir el APK desde una copia limpia. La prueba de cámara en un teléfono y los comentarios del piloto siguen pendientes.

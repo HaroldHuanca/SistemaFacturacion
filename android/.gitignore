@@ -1,0 +1,23 @@
+# Gradle, Kotlin, Android Studio y emuladores locales
+.gradle/
+.kotlin/
+.idea/
+*.iml
+.android/
+.cxx/
+.externalNativeBuild/
+captures/
+local.properties
+
+# Salidas generadas y paquetes de instalación
+build/
+*.apk
+*.aab
+*.apks
+
+# Firma y credenciales de compilación locales
+*.jks
+*.keystore
+keystore.properties
+key.properties
+signing.properties

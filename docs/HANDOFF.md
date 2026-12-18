@@ -6,7 +6,7 @@
 - En Ventas individuales, el teclado y el lector libre comparten el error de producto desconocido. Revisa [Lectores USB](LECTORES_USB.md) para distinguir un rechazo de catálogo de una pérdida de conexión.
 - El anunciador de [voz de caja](INTERFAZ_CAJA.md) reutiliza audios entre ventas y reinicios. En otra PC se empieza con la caché vacía. Para aplicar esta actualización recompila con `npm run build`, reinicia el lanzador y recarga la pantalla de caja. Estos cambios de audio no requieren migraciones.
 - Para validar desde la raíz, ejecuta `php artisan test` y `.venv/bin/python -B -m unittest discover -s tests -p test_audio_precios.py` con las dependencias de voz instaladas. Las pruebas de audio usan un directorio temporal.
-- Siguiente prueba en un entorno aislado con datos ficticios. Comparar volumen por teclado y USB, medir desde la lectura hasta el inicio de la voz con dos productos de igual precio y repetir después de reiniciar. Verificar también cantidades distintas de uno y cambio de voz.
+- En desarrollo se validaron los avisos por HTTP con dos lectores simulados, la venta manual y la caché con Piper, incluida una cantidad distinta de uno y dos voces. En la PC de caja queda comparar el volumen por teclado y USB y medir desde el escaneo físico hasta el inicio de la voz, con caché fría y después de reiniciar.
 
 ## Antecedentes de implementación
 
@@ -63,3 +63,9 @@ El paso operativo pendiente es crear el primer administrador y confirmar el fluj
 Continuar con el [plan de caja](PLAN_CAJA.md). El gestor detecta y vincula lectores con un adaptador Linux. El siguiente piloto requiere hardware y autorización para configurar los permisos puntuales y el servicio. [Lectores USB](LECTORES_USB.md). El emisor y las series reales se configurarán en el corte de facturación.
 
 El cierre interno ya está disponible en **Historial de ventas**. El siguiente corte debe definir la emisión de la venta directa y la conciliación fiscal asíncrona de ventas que requieren comprobante. [Plan de caja](PLAN_CAJA.md).
+
+## Continuidad del piloto Android
+
+Compilar y conectar la caja según [ANDROID_CAJA.md](ANDROID_CAJA.md). El siguiente incremento es probar el recorrido completo en teléfonos Android sobre una base de pruebas, incluyendo cámara, permisos, sincronización con la web y recuperación ante una interrupción Wi-Fi.
+
+Para publicar los cambios de Android, incluye `android/` con el código fuente, los archivos Gradle y el Wrapper. La configuración de Git excluye los paquetes generados y los archivos locales de cada equipo. El README reúne las guías de prueba y los datos que conviene incluir en los reportes de GitHub.

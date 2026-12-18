@@ -208,6 +208,9 @@ onMounted(() => run(async () => {
                         <option v-for="item in disponibles" :key="item.id" :value="item.id">{{ item.serie }} · {{ item.emisor }}</option>
                     </select>
                 </label>
+                <p v-if="serie?.siguiente != null" class="text-sm text-slate-600">
+                    Próximo correlativo al emitir <strong>{{ serie.siguiente }}</strong>
+                </p>
                 <p class="text-sm text-slate-600">La emisión del comprobante queda pendiente.</p>
                 <BusquedaSugerida etiqueta="Buscar cliente" :buscar="buscarClientes" :texto="item => item.nombre + (item.documento ? ' · ' + item.documento : '')"
                     @seleccionar="cliente = $event" @error="error = $event" />

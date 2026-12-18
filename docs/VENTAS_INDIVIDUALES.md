@@ -11,7 +11,7 @@ La lista muestra por defecto el día comercial de Lima y ordena por ID descenden
 | GET | `/api/v1/ventas-individuales?fecha=AAAA-MM-DD&page=1` | Consulta paginada con estado de cobro |
 | POST | `/api/v1/ventas-individuales` | Registra una venta pendiente o recupera el resultado de un reenvío |
 | POST | `/api/v1/ventas-individuales/{id}/cobro` | Confirma el efectivo o devuelve el pago existente |
-| POST | `/api/v1/ventas-individuales/{id}/anulacion` | Registra la anulación tras la devolución total del efectivo |
+| POST | `/api/v1/ventas-individuales/{id}/anulacion` | Anula una captura pendiente o un cobro íntegro en efectivo |
 
 El alta recibe `presentacion`, `cantidad` como cadena decimal, `solicitud_id` como UUID v4 y `solicita_comprobante` opcional. El cobro recibe `efectivo_confirmado: true` y utiliza el ID de la línea que devuelve el alta. Laravel obtiene el usuario y la caja web del servidor. La confirmación bloquea la cabecera y guarda el pago junto con la auditoría.
 
@@ -21,9 +21,9 @@ La migración de cobros crea `sp_registrar_venta_individual_pendiente` y usa `tb
 
 ## Anulación total
 
-Para una venta individual cobrada completamente en efectivo, el administrador puede usar **Anular** después de devolver el importe total. La operación requiere el motivo y marcar la confirmación de devolución. La API recibe `motivo` y `reembolso_confirmado: true`. El sistema registra la devolución. La entrega del efectivo la realiza el operador.
+El administrador puede usar **Anular** en una captura pendiente o en un cobro vigente. El formulario ofrece motivos como **Producto en mal estado**, **No pagó** y **Otro motivo**. La API recibe `motivo`. Si hubo efectivo, el operador devuelve el importe y envía además `reembolso_confirmado: true`.
 
-La transacción marca el pago como revertido, anula la cabecera y línea, repone la cantidad del movimiento original sobre el saldo actual y registra el responsable. Un reenvío devuelve el mismo reverso. Las ventas pendientes de cobro o con comprobante asociado quedan fuera de este flujo. Las devoluciones parciales, las operaciones con varias líneas, los lectores autónomos y la emisión fiscal quedan para incrementos posteriores.
+Si el cobro reúne varias capturas, la pantalla muestra el importe completo y la cantidad de líneas que se anularán. La transacción revierte el pago cuando corresponde, repone el inventario de todas las líneas y registra el motivo. Un reintento devuelve el reverso existente. Las líneas incorporadas al cierre y las ventas con comprobante asociado requieren su propio flujo de corrección.
 
 ## Pago recibido por selección
 

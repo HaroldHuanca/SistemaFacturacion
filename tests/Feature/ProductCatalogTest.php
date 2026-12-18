@@ -120,11 +120,29 @@ class ProductCatalogTest extends TestCase
             ->assertJsonPath('0.id', $producto['presentaciones'][1]['id'])->assertJsonPath('0.unidad_fraccionable', false);
         $buscar('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades');
         $buscar('PILOTO-AGUA-600')->assertOk()->assertJsonCount(2);
+        $escanear = fn (string $codigo) => $this->getJson($url.'?'.http_build_query(['codigo_barras' => $codigo]));
+        $escanear('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades');
+        $escanear('PILOTO-AGUA-600')->assertOk()->assertJsonCount(0);
         $buscar('%')->assertOk()->assertJsonCount(0);
         DB::table('tbl_presentaciones')->where('id', $producto['presentaciones'][1]['id'])->update(['activo' => false]);
         $buscar('agua paquete')->assertOk()->assertJsonCount(0);
+        $escanear('2000000000053')->assertOk()->assertJsonCount(0);
         DB::table('tbl_productos')->where('id', $producto['id'])->update(['activo' => false]);
         $buscar('agua')->assertOk()->assertJsonCount(0);
+    }
+
+    public function test_cash_search_accepts_unicode_with_composed_and_decomposed_enye(): void
+    {
+        $this->actingAs($this->user(User::ADMINISTRADOR));
+        $producto = $this->draft();
+        $producto['descripcion'] = 'Piña ficticia';
+        $this->postJson(self::URL, $producto)->assertCreated();
+
+        foreach (["piña", "pin\u{0303}a"] as $consulta) {
+            $query = '?'.http_build_query(['q' => $consulta]);
+            $this->getJson(self::URL.'/presentaciones/sugerencias'.$query)
+                ->assertOk()->assertJsonPath('0.descripcion', 'Piña ficticia');
+        }
     }
 
     private function user(int $role): User

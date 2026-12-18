@@ -25,6 +25,9 @@ class VentaIndividualController
             : '';
         $ventas = DB::table('tbl_venta_individual as i')
             ->leftJoin('tbl_ventas as v', 'i.id_venta', '=', 'v.id')
+            ->leftJoin('tbl_cobro_lineas as cl_actual', 'cl_actual.id_linea', '=', 'i.id')
+            ->leftJoin('tbl_pagos as pago_actual', 'pago_actual.id_cobro', '=', 'cl_actual.id_cobro')
+            ->leftJoin('tbl_medios_pago as medio_actual', 'medio_actual.id', '=', 'pago_actual.medio')
             ->whereNull('v.solicitud_directa_id')
             ->where('i.fecha_hora', '>=', $hoy->toDateTimeString())
             ->where('i.fecha_hora', '<', $hoy->copy()->addDay()->toDateTimeString())
@@ -32,12 +35,23 @@ class VentaIndividualController
             ->select('i.id', 'i.id_venta', 'i.descripcion_producto', 'i.nombre_presentacion', 'i.cantidad', 'i.importe', 'i.fecha_hora', 'i.anulada')
             ->selectRaw('COALESCE(v.estado, IF(i.anulada, 2, 1)) AS estado')
             ->selectRaw('CASE WHEN EXISTS (SELECT 1 FROM tbl_cobro_lineas cl JOIN tbl_pagos cp ON cp.id_cobro=cl.id_cobro WHERE cl.id_linea=i.id AND cp.revertido=0) OR (v.total > 0 AND (SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.id_venta = v.id AND p.revertido = 0) >= v.total) THEN 1 ELSE 0 END AS cobrada')
-            ->selectRaw("CASE WHEN i.id_venta IS NULL AND i.anulada = 0 AND EXISTS (
-                SELECT 1 FROM tbl_cobro_lineas c JOIN tbl_pagos p ON p.id_cobro=c.id_cobro
-                JOIN tbl_medios_pago m ON m.id=p.medio
-                WHERE c.id_linea=i.id AND p.revertido=0 AND p.importe=i.importe AND m.codigo='EFECTIVO'
-                AND (SELECT COUNT(*) FROM tbl_cobro_lineas l WHERE l.id_cobro=c.id_cobro)=1
-            ) THEN 1 WHEN v.estado = 1 AND i.anulada = 0 AND v.estado_fiscal <> 2"
+            ->selectRaw('COALESCE(pago_actual.importe, i.importe) AS importe_anulacion')
+            ->selectRaw('CASE WHEN cl_actual.id_cobro IS NULL THEN 1 ELSE
+                (SELECT COUNT(*) FROM tbl_cobro_lineas l WHERE l.id_cobro = cl_actual.id_cobro) END AS lineas_anulacion')
+            ->selectRaw("CASE WHEN i.id_venta IS NULL AND i.anulada = 0 AND (
+                cl_actual.id_cobro IS NULL OR (
+                    pago_actual.revertido = 0 AND medio_actual.codigo = 'EFECTIVO'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM tbl_cobro_lineas l JOIN tbl_venta_individual fila ON fila.id = l.id_linea
+                        WHERE l.id_cobro = cl_actual.id_cobro
+                        AND (fila.id_venta IS NOT NULL OR fila.anulada = 1 OR fila.id_almacen <> i.id_almacen)
+                    )
+                    AND pago_actual.importe = (
+                        SELECT SUM(fila.importe) FROM tbl_cobro_lineas l JOIN tbl_venta_individual fila ON fila.id = l.id_linea
+                        WHERE l.id_cobro = cl_actual.id_cobro
+                    )
+                )
+            ) THEN 1 WHEN v.estado = 1 AND v.id_cierre IS NULL AND i.anulada = 0 AND v.estado_fiscal <> 2"
                 .$sinComprobante
                 .' AND NOT EXISTS (SELECT 1 FROM tbl_cobro_ventas cv JOIN tbl_cobro_ventas otras ON cv.id_cobro = otras.id_cobro WHERE cv.id_venta = v.id AND otras.id_venta <> v.id)'
                 .' AND (SELECT COUNT(*) FROM tbl_venta_individual l WHERE l.id_venta = v.id) = 1'
@@ -58,13 +72,16 @@ class VentaIndividualController
         });
 
         // El adaptador conserva el sonido de respaldo si la caja local está cerrada.
-        if ($esDiaActual && $request->header('X-Caja-Visible') === '1'
-            && in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)) {
-            Cache::store('file')->put('ventas-individuales-audio-local', true, 3);
+        $local = in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true);
+        $cache = Cache::store('file');
+        if ($esDiaActual && $local && $request->header('X-Caja-Visible') === '1') {
+            $cache->put('ventas-individuales-audio-local', true, 3);
         }
 
+        $aviso = $esDiaActual ? $cache->get('lectores-aviso-desconocido') : null;
         return response()->json($ventas->toArray() + [
-            'aviso_usb' => $esDiaActual ? Cache::store('file')->get('lectores-aviso-desconocido') : null,
+            'aviso_usb' => $aviso['id'] ?? null,
+            'audio_aviso_usb' => $local && ($aviso['audio_navegador'] ?? false),
         ]);
     }
 
@@ -121,10 +138,10 @@ class VentaIndividualController
     public function anular(Request $request, int $venta, AnularVentaIndividual $anular): JsonResponse
     {
         $datos = $request->validate([
-            'reembolso_confirmado' => ['required', 'accepted'],
+            'reembolso_confirmado' => ['sometimes', 'accepted'],
             'motivo' => ['required', 'string', 'max:255'],
         ]);
-        $resultado = $anular->ejecutar($venta, $request->user()->id, $datos['motivo']);
+        $resultado = $anular->ejecutar($venta, $request->user()->id, $datos['motivo'], $request->boolean('reembolso_confirmado'));
 
         return response()->json($resultado);
     }

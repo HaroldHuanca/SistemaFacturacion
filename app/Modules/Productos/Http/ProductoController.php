@@ -17,19 +17,23 @@ class ProductoController
         $filtros = $request->validate(['q' => ['nullable', 'string', 'max:200'], 'codigo_barras' => ['nullable', 'string', 'max:64', 'regex:/\A[\x20-\x7E]+\z/']]);
         $search = $filtros['q'] ?? '';
         $codigo = $filtros['codigo_barras'] ?? null;
+        $esCodigoBarras = preg_match('/\A[\x20-\x7E]{1,64}\z/', $search) === 1;
         $products = Producto::query()
-            ->when($search !== '', fn ($query) => $query->orderByRaw(
-                'CASE WHEN EXISTS (SELECT 1 FROM tbl_presentaciones r WHERE r.id_producto = tbl_productos.id AND r.codigo_barras = ?) THEN 0 WHEN codigo_interno = ? THEN 1 ELSE 2 END',
-                [$search, $search],
+            ->when($esCodigoBarras, fn ($query) => $query->orderByRaw(
+                'CASE WHEN EXISTS (SELECT 1 FROM tbl_presentaciones r WHERE r.id_producto = tbl_productos.id AND r.codigo_barras = ?) THEN 0 ELSE 1 END',
+                [$search],
             ))
+            ->when($search !== '', fn ($query) => $query->orderByRaw('CASE WHEN codigo_interno = ? THEN 0 ELSE 1 END', [$search]))
             ->select('id', 'descripcion', 'codigo_interno', 'id_categoria', 'activo')
             ->when($codigo !== null, fn ($query) => $query->whereHas('presentaciones', fn ($query) => $query->where('codigo_barras', $codigo)))
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($query) use ($search) {
+            ->when($search !== '', function ($query) use ($search, $esCodigoBarras) {
+                $query->where(function ($query) use ($search, $esCodigoBarras) {
                     $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
                     $query->whereRaw("descripcion LIKE ? ESCAPE '!'", [$pattern])
-                        ->orWhere('codigo_interno', $search)
-                        ->orWhereHas('presentaciones', fn ($query) => $query->where('codigo_barras', $search));
+                        ->orWhere('codigo_interno', $search);
+                    if ($esCodigoBarras) {
+                        $query->orWhereHas('presentaciones', fn ($query) => $query->where('codigo_barras', $search));
+                    }
                 });
             })
             ->orderBy('descripcion')->orderBy('id')->paginate(25);
@@ -39,23 +43,36 @@ class ProductoController
 
     public function sugerirPresentaciones(Request $request): JsonResponse
     {
-        $consulta = $request->validate(['q' => ['required', 'string', 'max:200']])['q'];
-        $consulta = trim($consulta);
+        $datos = $request->validate([
+            'q' => ['required_without:codigo_barras', 'string', 'max:200'],
+            'codigo_barras' => ['required_without:q', 'string', 'max:64', 'regex:/\A[\x20-\x7E]+\z/'],
+        ]);
+        $consulta = trim($datos['q'] ?? '');
+        $consulta = \Normalizer::normalize($consulta) ?: $consulta;
+        $codigoExacto = $datos['codigo_barras'] ?? null;
+        $esCodigoBarras = preg_match('/\A[\x20-\x7E]{1,64}\z/', $consulta) === 1;
         $presentaciones = DB::table('tbl_presentaciones as pr')
             ->join('tbl_productos as p', 'p.id', '=', 'pr.id_producto')
             ->join('tbl_unidades as u', 'u.id', '=', 'p.id_unidad')
             ->where(['p.activo' => true, 'pr.activo' => true])
-            ->where(function ($query) use ($consulta) {
-                $query->where('pr.codigo_barras', $consulta)->orWhere('p.codigo_interno', $consulta)
-                    ->orWhere(function ($query) use ($consulta) {
+            ->when($codigoExacto !== null, fn ($query) => $query->where('pr.codigo_barras', $codigoExacto))
+            ->when($codigoExacto === null, function ($query) use ($consulta, $esCodigoBarras) {
+                $query->where(function ($query) use ($consulta, $esCodigoBarras) {
+                    $query->where('p.codigo_interno', $consulta);
+                    if ($esCodigoBarras) {
+                        $query->orWhere('pr.codigo_barras', $consulta);
+                    }
+                    $query->orWhere(function ($query) use ($consulta) {
                         foreach (preg_split('/\s+/u', $consulta) as $palabra) {
                             $patron = '%'.strtr($palabra, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
                             $query->where(fn ($campo) => $campo->whereRaw("p.descripcion LIKE ? ESCAPE '!'", [$patron])
                                 ->orWhereRaw("pr.nombre LIKE ? ESCAPE '!'", [$patron]));
                         }
                     });
+                });
             })
-            ->orderByRaw('CASE WHEN pr.codigo_barras = ? THEN 0 WHEN p.codigo_interno = ? THEN 1 ELSE 2 END', [$consulta, $consulta])
+            ->when($esCodigoBarras, fn ($query) => $query->orderByRaw('CASE WHEN pr.codigo_barras = ? THEN 0 ELSE 1 END', [$consulta]))
+            ->orderByRaw('CASE WHEN p.codigo_interno = ? THEN 0 ELSE 1 END', [$consulta])
             ->orderBy('p.descripcion')->orderBy('pr.factor_conversion')->orderBy('pr.id')
             ->limit(8)->get(['pr.id', 'p.descripcion', 'pr.nombre', 'pr.precio_venta', 'u.fraccionable as unidad_fraccionable'])
             ->map(function ($fila) {

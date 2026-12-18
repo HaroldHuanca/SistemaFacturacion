@@ -25,7 +25,7 @@ class ReaderAccessTest extends TestCase
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->withToken(config('lectores.token_local'));
         $datos = ['lector' => 'fixture', 'codigo' => '01234565', 'solicitud_id' => (string) \Illuminate\Support\Str::uuid()];
         $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted()->assertJsonPath('resultado', 'codigo_no_encontrado')->assertJsonPath('audio_navegador', false);
-        $this->assertSame(1, Cache::store('file')->get('lectores-aviso-desconocido'));
+        $this->assertSame(['id' => 1, 'audio_navegador' => false], Cache::store('file')->get('lectores-aviso-desconocido'));
         $this->travel(13)->seconds();
         $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted();
         $this->assertNull(Cache::store('file')->get('lectores-aviso-desconocido'));
@@ -33,7 +33,9 @@ class ReaderAccessTest extends TestCase
         Cache::store('file')->put('ventas-individuales-audio-local', true, 3);
         $datos['solicitud_id'] = (string) \Illuminate\Support\Str::uuid();
         $this->postJson('/api/v1/lectores/local/lecturas', $datos)->assertAccepted()->assertJsonPath('audio_navegador', true);
-        $this->assertGreaterThan(1, Cache::store('file')->get('lectores-aviso-desconocido'));
+        $aviso = Cache::store('file')->get('lectores-aviso-desconocido');
+        $this->assertGreaterThan(1, $aviso['id']);
+        $this->assertTrue($aviso['audio_navegador']);
         $this->assertDatabaseCount('tbl_venta_individual', 0);
     }
 
