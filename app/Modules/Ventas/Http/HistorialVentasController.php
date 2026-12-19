@@ -2,6 +2,8 @@
 
 namespace App\Modules\Ventas\Http;
 
+use App\Models\User;
+use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,7 +25,13 @@ class HistorialVentasController
             ->selectRaw(Schema::hasTable('tbl_comprobante_ventas')
                 ? '(SELECT cv.id_comprobante FROM tbl_comprobante_ventas cv WHERE cv.id_venta = v.id) AS comprobante'
                 : 'NULL AS comprobante')
-            ->selectRaw('(SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.revertido = 0 AND (p.id_venta = v.id OR p.id_cobro IN (SELECT c.id_cobro FROM tbl_cobro_lineas c JOIN tbl_venta_individual li ON li.id = c.id_linea WHERE li.id_venta = v.id))) AS cobrado')
+            ->selectRaw('((SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.revertido = 0 AND p.id_venta = v.id)
+                + (SELECT COALESCE(SUM(li.importe), 0) FROM tbl_venta_individual li
+                    JOIN tbl_cobro_lineas cl ON cl.id_linea = li.id
+                    WHERE li.id_venta = v.id AND EXISTS (
+                        SELECT 1 FROM tbl_pagos p WHERE p.id_cobro = cl.id_cobro AND p.revertido = 0
+                    ))) AS cobrado')
+            ->selectRaw('CASE WHEN v.estado = 1 AND v.id_cierre IS NULL AND (v.solicitud_directa_id IS NOT NULL OR v.tipo_comprobante_solicitado = 3) THEN 1 ELSE 0 END AS enviable_beta')
             ->when(isset($filtros['fecha']), function ($query) use ($filtros) {
                 $dia = Carbon::parse($filtros['fecha'], 'America/Lima')->startOfDay();
                 $query->where('v.fecha_hora', '>=', $dia->toDateTimeString())
@@ -31,6 +39,27 @@ class HistorialVentasController
             })
             ->orderByDesc('v.id')->paginate(25);
 
-        return response()->json($ventas);
+        $comprobantes = $ventas->getCollection()->pluck('comprobante')->filter()->unique()->values();
+        $respuestasBeta = collect();
+        if ($comprobantes->isNotEmpty() && Schema::hasTable('tbl_envios_sunat_beta')) {
+            $ultimos = DB::table('tbl_envios_sunat_beta')->whereIn('id_comprobante', $comprobantes)
+                ->selectRaw('MAX(id) AS id')->groupBy('id_comprobante');
+            $respuestasBeta = DB::table('tbl_envios_sunat_beta as b')->joinSub($ultimos, 'u', 'u.id', '=', 'b.id')
+                ->get(['b.id_comprobante', 'b.resultado', 'b.codigo', 'b.mensaje'])->keyBy('id_comprobante');
+        }
+        $ventas->through(function ($venta) use ($respuestasBeta) {
+            $respuesta = $respuestasBeta->get($venta->comprobante);
+            $venta->respuesta_beta = $respuesta ? [
+                'resultado' => $respuesta->resultado,
+                'codigo' => $respuesta->codigo,
+                'mensaje' => $respuesta->mensaje,
+            ] : null;
+
+            return $venta;
+        });
+
+        return response()->json($ventas->toArray() + [
+            'sunat_beta' => (int) $request->user()->rol === User::ADMINISTRADOR && EnviarComprobanteBeta::habilitado(),
+        ]);
     }
 }

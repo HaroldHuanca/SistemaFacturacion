@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Modules\Facturacion\Application\ColaSunatBeta;
 use App\Modules\Lectores\Application\AdaptadorLocal;
 use App\Modules\Ventas\Audio\VocesCaja;
 use Illuminate\Console\Command;
@@ -41,6 +42,12 @@ class IniciarTienda extends Command
             } else {
                 $this->warn('Prepara la voz local de Piper según docs/INTERFAZ_CAJA.md.');
             }
+        }
+
+        if (config('comprobantes.beta_automatico') && app(ColaSunatBeta::class)->habilitada()) {
+            $procesos['La cola de SUNAT Beta'] = new Process(
+                [PHP_BINARY, base_path('artisan'), 'sunat:procesar-beta', '--continuo'], base_path(), timeout: null,
+            );
         }
 
         $servidor = new Process([PHP_BINARY, base_path('artisan'), 'serve', '--host', $this->option('host'),

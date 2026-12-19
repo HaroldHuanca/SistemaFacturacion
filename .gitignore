@@ -22,6 +22,7 @@
 # Información comercial
 /backups/
 /legacy/private/
+/legacy/*.xml
 /storage/certificates/
 /storage/documentos/
 

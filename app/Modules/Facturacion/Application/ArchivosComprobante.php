@@ -22,25 +22,27 @@ class ArchivosComprobante
     public function generar(array $documento, array $detalles): array
     {
         $xml = $this->xml($documento, $detalles);
-        $pdf = $this->pdf($documento, $detalles);
-        $metadatos = [];
+        $carpeta = RutasComprobante::carpeta(RutasComprobante::entorno(), $documento['fecha']->format('Y-m-d'),
+            $documento['ruc'], $documento['serie'], $documento['correlativo']);
+        $nombre = RutasComprobante::nombre($documento['ruc'], $documento['tipo'], $documento['serie'], $documento['correlativo']);
+        $ruta = $carpeta.'/'.$nombre.'.xml';
+        // Al generar una venta nueva, la serie bloqueada aún no tiene este correlativo.
+        $this->guardar($ruta, $xml, reemplazar: true);
 
-        foreach (['xml' => $xml, 'pdf' => $pdf] as $formato => $contenido) {
-            $hash = hash('sha256', $contenido);
-            $carpeta = 'comprobantes/'.$documento['ruc'];
-            $ruta = $carpeta.'/'.$hash.'.'.$formato;
-            $this->guardar($carpeta, $ruta, $contenido);
-            $metadatos['ruta_'.$formato] = $ruta;
-            $metadatos['hash_'.$formato] = hex2bin($hash);
-            $metadatos['tamano_'.$formato] = strlen($contenido);
-        }
-
-        return $metadatos;
+        return ['ruta_xml' => $ruta, 'hash_xml' => hash('sha256', $xml, true), 'tamano_xml' => strlen($xml)];
     }
 
-    private function guardar(string $carpeta, string $ruta, string $contenido): void
+    public function guardar(string $ruta, string $contenido, bool $reemplazar = false): void
     {
         $disco = Storage::disk('comprobantes');
+        if (! $reemplazar && $disco->exists($ruta)) {
+            if ($disco->get($ruta) !== $contenido) {
+                throw new RuntimeException('Existe otro archivo en la ruta de destino.');
+            }
+
+            return;
+        }
+        $carpeta = dirname($ruta);
         if (! $disco->makeDirectory($carpeta) || ! ($temporal = tempnam($disco->path($carpeta), '.cpe-'))) {
             throw new RuntimeException('No fue posible preparar el almacenamiento del comprobante.');
         }
@@ -62,7 +64,9 @@ class ArchivosComprobante
         $receptor = $doc['receptor'];
         $empresa = (new Company)->setRuc($doc['ruc'])->setRazonSocial($cdata($doc['emisor']))
             ->setAddress((new Address)->setCodigoPais('PE')->setCodLocal('0000')
-                ->setDireccion($cdata($doc['direccion'])));
+                ->setUbigueo($doc['ubigeo'] ?? null)
+                ->setDepartamento($doc['departamento'] ?? null)->setProvincia($doc['provincia'] ?? null)
+                ->setDistrito($doc['distrito'] ?? null)->setDireccion($cdata($doc['direccion'])));
         $cliente = (new Client)->setTipoDoc($receptor['tipo'])->setNumDoc($receptor['documento'])
             ->setRznSocial($cdata($receptor['nombre']));
         $detalle = array_map(static fn (array $fila) => (new SaleDetail)

@@ -1,6 +1,6 @@
 # Boletas y facturas locales
 
-En **Ventas**, elige boleta o factura, una serie activa y el cliente. Al registrar la venta directa se guarda el pago en efectivo, se asigna el correlativo y se generan el XML UBL 2.1 y el PDF local. **Ventas** e **Historial de ventas** permiten abrir en A4 o 58 mm y descargar el XML. Ambos tamaños imprimen el mismo comprobante a partir de su XML guardado. El PDF indica que es una vista previa sin envío a SUNAT.
+En **Ventas**, elige boleta o factura, una serie activa y el cliente. Al registrar la venta directa se guarda el pago en efectivo, se asigna el correlativo y se guarda el XML UBL 2.1. **Ventas** e **Historial de ventas** permiten abrir en A4 o 58 mm y descargar el XML. Ambos tamaños imprimen el mismo comprobante a partir de su XML guardado. El PDF indica que es una vista previa sin envío a SUNAT.
 
 - **Boleta**. Puede usarse el cliente habitual sin documento hasta S/ 700. Si el cliente pide identificarse o el importe supera S/ 700, selecciona su registro con documento. El tope interno inferior a S/ 200 corresponde a los lotes de cierre de caja. [Boleta electrónica en SUNAT](https://cpe.sunat.gob.pe/tipos_de_comprobantes/boleta)
 - **Factura**. Selecciona un cliente con RUC de 11 dígitos. El XML modela una operación al contado. Confirma que tienes el efectivo en el diálogo **Registrar venta**. El historial conserva el cobro manual para las ventas antiguas que todavía lo requieren.
@@ -20,7 +20,13 @@ php artisan tienda:iniciar
 
 La migración crea las tablas de comprobantes que falten. Para realizar la prueba, verifica que el emisor de pruebas esté activo en `tbl_empresa` y que las series `B001` y `F001` pertenezcan a ese emisor en `tbl_series`. Los códigos del tipo son 3 para boleta y 1 para factura. El contador de una serie nueva parte de cero. Una serie existente conserva la numeración que ya registró.
 
-El servidor guarda los archivos bajo `storage/documentos/comprobantes` y verifica su tamaño y SHA-256 al descargarlos. Para pruebas automatizadas se puede configurar un directorio independiente con `COMPROBANTES_DIRECTORIO`. Respalda el directorio de documentos junto con la base de datos. Una interrupción antes del commit puede dejar archivos huérfanos sin enlace en la base. Conserva los archivos hasta reconciliar sus rutas contra los metadatos.
+## Directorio privado y copias de seguridad
+
+La variable `COMPROBANTES_DIRECTORIO` del `.env` indica la ruta absoluta donde el servidor guarda XML, CDR y PDF históricos. Si queda vacía, el servidor usa `storage/documentos`. La base guarda rutas relativas a ese directorio y conserva las huellas SHA-256.
+
+Para cambiar la ubicación, pausa la caja, copia el árbol completo conservando sus subcarpetas y permisos, actualiza `COMPROBANTES_DIRECTORIO` y ejecuta `php artisan config:clear`. Reinicia la aplicación y comprueba en el historial que los documentos se abren desde la nueva ubicación.
+
+Una futura tarea de respaldo puede tomar esta variable como origen. La copia debe incluir el directorio completo y una copia de la base de datos del mismo punto de recuperación. Para restaurar, configura la variable con la nueva ubicación, conserva las rutas relativas y verifica los archivos con SHA-256. El directorio de comprobantes debe quedar fuera de la raíz pública del servidor y de Git.
 
 ## Firma y alcance tributario
 
@@ -29,3 +35,26 @@ Sin certificado configurado se genera XML de revisión sin firma. Para probar fi
 El corte genera documentos para nuevas ventas directas. La asociación, los detalles, el correlativo, el pago y el inventario quedan confirmados juntos. Los reintentos devuelven el mismo comprobante. El estado fiscal queda pendiente y el sistema conserva un solo vínculo original por venta.
 
 Quedan para el siguiente corte la validación de las reglas específicas de SUNAT en homologación, el QR de la representación fiscal, el envío con su CDR y el tratamiento de los lotes del cierre de caja. Los comprobantes locales son para revisión interna. Los archivos UBL de ejemplo se validaron con el XSD de OASIS. [Guías y reglas vigentes de SUNAT](https://cpe.sunat.gob.pe/guias-y-manuales)
+
+
+## Organización y migración de archivos
+
+La carpeta se organiza por entorno, RUC, año y mes de emisión, y número de comprobante. Por ejemplo, para la factura de un emisor ficticio:
+
+```text
+beta/20123456786/2026/12/F001-1/
+  20123456786-01-F001-1.xml
+  cdr/
+    intento-2/
+      R-20123456786-01-F001-1.zip
+```
+
+Las vistas previas fuera del piloto van bajo `local/`. Los nuevos comprobantes guardan el XML y, cuando llega, el CDR. Las vistas PDF en A4 y 58 mm se generan al abrirlas y pueden descargarse desde el navegador. Los PDF históricos siguen disponibles. Los hashes permanecen en la base de datos para la verificación de integridad.
+
+Para migrar los archivos que ya existen, pausa la actividad de caja y completa cualquier envío Beta en curso. Ejecuta el siguiente comando desde la instalación que tiene acceso a la raíz privada de documentos:
+
+```sh
+php artisan comprobantes:migrar-archivos --base=tiendadb_piloto_limpio
+```
+
+Sustituye el nombre por el de la base conectada. La migración verifica el SHA-256, copia los archivos y actualiza en una transacción las rutas de cada comprobante y sus CDR Beta. Conserva las copias anteriores como respaldo. Si la huella difiere o el destino contiene otro archivo, revisa el comprobante indicado antes de repetir el comando. Al terminar, comprueba en el historial la apertura de ambos tamaños de PDF y la descarga del XML.

@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\Schema;
 
 class GenerarComprobanteLocal
 {
-    public function __construct(private DatosComprobante $datos, private ArchivosComprobante $archivos) {}
+    public function __construct(private DatosComprobante $datos, private ArchivosComprobante $archivos, private ColaSunatBeta $cola) {}
 
     public function generar(int $ventaId, int $serieId, int $tipo, object $cliente, string $fecha, BigDecimal $total): int
     {
         $serie = DB::table('tbl_series as s')->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
             ->where(['s.id' => $serieId, 's.tipo' => $tipo, 's.activo' => true, 'e.activo' => true])
-            ->lockForUpdate()->first(['s.*', 'e.ruc', 'e.razon_social', 'e.direccion']);
+            ->lockForUpdate()->first(['s.*', 'e.ruc', 'e.razon_social', 'e.direccion', 'e.ubigeo', 'e.departamento', 'e.provincia', 'e.distrito']);
         $patron = $tipo === 1 ? '/\AF[A-Z0-9]{3}\z/' : '/\AB[A-Z0-9]{3}\z/';
         abort_unless($serie && preg_match($patron, $serie->serie), 422, 'Selecciona una serie activa del tipo de comprobante.');
         abort_unless(preg_match('/\A[0-9]{11}\z/', $serie->ruc) && trim($serie->razon_social) !== '',
@@ -44,6 +44,8 @@ class GenerarComprobanteLocal
             'tipo' => $tipo, 'serie' => $serie->serie, 'correlativo' => $numero,
             'fecha' => new DateTimeImmutable($fecha, new DateTimeZone('America/Lima')),
             'ruc' => $serie->ruc, 'emisor' => $serie->razon_social, 'direccion' => (string) $serie->direccion,
+            'ubigeo' => $serie->ubigeo, 'departamento' => $serie->departamento,
+            'provincia' => $serie->provincia, 'distrito' => $serie->distrito,
             'receptor' => $receptor, 'bases' => array_map('strval', $bases), 'igv' => (string) $igv,
             'base' => (string) $base, 'total' => (string) $total->toScale(2),
         ];
@@ -59,6 +61,9 @@ class GenerarComprobanteLocal
         ));
         DB::table('tbl_comprobante_ventas')->insert(['id_venta' => $ventaId, 'id_comprobante' => $id]);
         DB::table('tbl_series')->where('id', $serieId)->update(['contador' => $numero]);
+
+        $actor = (int) DB::table('tbl_ventas')->where('id', $ventaId)->value('id_usuario');
+        $this->cola->encolar($id, $ventaId, $actor);
 
         return $id;
     }

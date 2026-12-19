@@ -79,3 +79,13 @@ Aplica la migración en el piloto y prueba B001 y F001 con datos ficticios, pape
 Reanuda las pruebas en `tiendadb_piloto_limpio`. La ruta de documentos del piloto está separada del archivo anterior. El primer recorrido debe registrar y visualizar una boleta B001-1 y una factura F001-1, confirmar el efectivo en el historial y probar ambos tamaños de impresión. Los IDs de ventas individuales también comienzan en 1. Recarga las pantallas del piloto antes de usar la caja para descartar selecciones de la sesión anterior.
 
 La [guía de preparación para SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md) reúne la lista para la visita al local, la carga del emisor en otra PC y la revisión de los XML de prueba.
+
+El botón **Enviar a SUNAT Beta** se habilita solo en la base aislada configurada. Aplica la nueva migración, completa el ubigeo, genera comprobantes ficticios y revisa `tbl_envios_sunat_beta` tras los primeros intentos. [Configuración de SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md)
+
+Para reorganizar una instalación con comprobantes previos, ejecuta la [migración de archivos](COMPROBANTES_LOCALES.md#organización-y-migración-de-archivos) con la caja pausada y el nombre de la base conectada.
+
+La caja genera boletas locales para cobros elegibles. Cada nuevo cobro elegible genera su propia boleta. El siguiente corte es el envío nocturno y la exportación para el contador de las líneas POR_REVISAR. [Boleta al confirmar el cobro](VENTAS_INDIVIDUALES.md#boleta-al-confirmar-el-cobro)
+
+La [cola de SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre) requiere su migración, activación en el piloto y el proceso supervisado por `tienda:iniciar`. La hora del aviso se configura con `SUNAT_HORA_ALERTA`. La automatización de producción y el Resumen Diario siguen pendientes.
+
+Usa [Arch Linux](PILOTO_ARCH_LINUX.md) o [Linux Mint](PILOTO_LINUX_MINT.md) como guía de despliegue del piloto. Ambas incluyen la restauración de la base y sus documentos, la instalación del lector y la voz, y la prueba de boletas y facturas tras aplicar las migraciones.

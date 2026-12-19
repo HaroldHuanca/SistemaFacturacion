@@ -40,7 +40,7 @@ return [
 
         'comprobantes' => [
             'driver' => 'local',
-            'root' => env('COMPROBANTES_DIRECTORIO', storage_path('documentos')),
+            'root' => env('COMPROBANTES_DIRECTORIO') ?: storage_path('documentos'),
             'visibility' => 'private',
             'directory_visibility' => 'private',
         ],

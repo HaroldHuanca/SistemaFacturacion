@@ -8,6 +8,8 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class CobrarLineas
 {
+    public function __construct(private GenerarBoletaDeCobro $boletas) {}
+
     public function ejecutar(array $ids, string $uuid, int $actor): array
     {
         $ids = array_map('intval', $ids);
@@ -30,7 +32,8 @@ class CobrarLineas
                 throw new ConflictHttpException('La solicitud se usó con otros datos.');
             }
             if ($vinculadas && $pago) {
-                return ['id' => (int) $cobro->id, 'id_pago' => (int) $pago->id, 'total' => (string) $pago->importe, 'repetida' => true];
+                return ['id' => (int) $cobro->id, 'id_pago' => (int) $pago->id, 'total' => (string) $pago->importe, 'repetida' => true]
+                    + $this->boletas->registrada((int) $cobro->id);
             }
 
             $lineas = DB::table('tbl_venta_individual')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
@@ -57,7 +60,8 @@ class CobrarLineas
                 'accion' => 'CONFIRMAR_COBRO_EFECTIVO', 'detalle' => json_encode(['lineas' => $ids, 'id_pago' => $idPago], JSON_THROW_ON_ERROR),
             ]);
 
-            return ['id' => (int) $cobro->id, 'id_pago' => $idPago, 'total' => (string) $total, 'repetida' => false];
+            return ['id' => (int) $cobro->id, 'id_pago' => $idPago, 'total' => (string) $total, 'repetida' => false]
+                + $this->boletas->ejecutar($lineas, (int) $almacen, $actor);
         }, 3);
     }
 }

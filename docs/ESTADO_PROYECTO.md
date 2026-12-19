@@ -102,3 +102,17 @@ La venta directa registra el efectivo al guardar, reserva correlativo y genera X
 ## Base limpia de caja del 18/12/2026
 
 La caja de desarrollo usa la copia `tiendadb_piloto_limpio`. Se vaciaron las operaciones de venta, cobro, cierre, comprobantes y lecturas de caja en la copia. Se retiró el efecto de las ventas de prueba sobre 14 existencias y se concilió el saldo con el último movimiento vigente. El catálogo, los accesos, los lectores y la compra anterior se conservaron. Los IDs de las operaciones vaciadas y las series B001 y F001 empiezan en 1. La base original y sus documentos se conservaron junto con un respaldo local privado.
+
+## Envío manual a SUNAT Beta
+
+Historial ofrece envío individual por comprobante con resultados en SweetAlert y bitácora separada. Se verificó por pruebas automatizadas el tratamiento de fallas SOAP y del CDR con observaciones. Queda pendiente probar la respuesta remota de Beta con XML ficticios y determinar el flujo de Resumen Diario para boletas. [Configuración de SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md)
+
+El historial separa las acciones del estado fiscal y muestra el último resultado de Beta con el código y mensaje guardados. Se verificó la lectura del CDR aceptado de B001-1 en el piloto.
+
+Los dos comprobantes del piloto se migraron a rutas legibles por entorno, emisor, fecha y folio. Se verificaron los XML, las vistas PDF y los CDR de ambos comprobantes. Una segunda ejecución dejó cero rutas pendientes.
+
+**Boleta local al cobrar.** Las ventas individuales generan XML y PDF al confirmar cobros con S/ 5.00 o más en líneas con afectación definida. En MariaDB aislada se comprobaron el umbral exacto, la boleta solicitada por debajo del umbral, el cobro mixto, el historial y el reintento sin duplicados. Quedan pendientes la boleta diaria y el envío nocturno. [Ventas individuales](VENTAS_INDIVIDUALES.md)
+
+**Boleta por operación y PDF bajo demanda.** Los nuevos cobros elegibles generan una boleta aunque el importe sea inferior a S/ 5.00. Los comprobantes nuevos guardan el XML y las vistas PDF se generan al abrirlas. Se verificó en MariaDB aislada una boleta de S/ 0.50, su reintento, los PDF en memoria, la lectura del PDF histórico y que un cobro compuesto solo por líneas POR_REVISAR conserve el pago sin generar venta ni boleta.
+
+**Cola de boletas de prueba.** Cuando se activa explícitamente para una base aislada, el lanzador procesa un primer intento por nueva boleta ficticia en segundo plano. El historial permite reencolar las pendientes y el encabezado alerta a las 22:05. Se verificaron la separación del cobro, el intento único, el reenvío explícito y el horario con MariaDB aislada y respuestas remotas simuladas. [Cola de SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)

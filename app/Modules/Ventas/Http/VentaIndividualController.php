@@ -32,7 +32,7 @@ class VentaIndividualController
             ->where('i.fecha_hora', '>=', $hoy->toDateTimeString())
             ->where('i.fecha_hora', '<', $hoy->copy()->addDay()->toDateTimeString())
             ->orderByDesc('i.id')
-            ->select('i.id', 'i.id_venta', 'i.descripcion_producto', 'i.nombre_presentacion', 'i.cantidad', 'i.importe', 'i.fecha_hora', 'i.anulada')
+            ->select('i.id', 'i.id_venta', 'i.descripcion_producto', 'i.nombre_presentacion', 'i.cantidad', 'i.importe', 'i.fecha_hora', 'i.anulada', 'i.afectacion', 'cl_actual.id_cobro')
             ->selectRaw('COALESCE(v.estado, IF(i.anulada, 2, 1)) AS estado')
             ->selectRaw('CASE WHEN EXISTS (SELECT 1 FROM tbl_cobro_lineas cl JOIN tbl_pagos cp ON cp.id_cobro=cl.id_cobro WHERE cl.id_linea=i.id AND cp.revertido=0) OR (v.total > 0 AND (SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.id_venta = v.id AND p.revertido = 0) >= v.total) THEN 1 ELSE 0 END AS cobrada')
             ->selectRaw('COALESCE(pago_actual.importe, i.importe) AS importe_anulacion')
@@ -79,6 +79,7 @@ class VentaIndividualController
         }
 
         $aviso = $esDiaActual ? $cache->get('lectores-aviso-desconocido') : null;
+
         return response()->json($ventas->toArray() + [
             'aviso_usb' => $aviso['id'] ?? null,
             'audio_aviso_usb' => $local && ($aviso['audio_navegador'] ?? false),
@@ -127,7 +128,7 @@ class VentaIndividualController
         abort_if(! $linea, 404);
         if ($linea->id_venta === null || DB::table('tbl_cobro_lineas')->where('id_linea', $venta)->exists()) {
             $resultado = $cobrarLineas->ejecutar([$venta], $linea->solicitud_id, $request->user()->id);
-            $pago = ['id_pago' => $resultado['id_pago'], 'importe' => $resultado['total'], 'repetida' => $resultado['repetida']];
+            $pago = ['importe' => $resultado['total']] + $resultado;
         } else {
             $pago = $confirmar->ejecutar($venta, $request->user()->id);
         }

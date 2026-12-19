@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import VozCaja from './VozCaja.vue'
+import AvisoColaSunat from './AvisoColaSunat.vue'
 import { Boxes, ClipboardList, Menu, ScanBarcode, Package, Receipt, ShoppingBag, Store, Truck, Users, Volume2, VolumeX } from 'lucide-vue-next'
 import { sonidoActivo, alternarSonido } from './feedback'
 
@@ -47,6 +48,7 @@ const items = [
                     <a href="/acceso" class="truncate rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">{{ usuario }}</a>
                 </div>
             </header>
+            <AvisoColaSunat v-if="administrador" />
             <slot />
         </div>
     </div>

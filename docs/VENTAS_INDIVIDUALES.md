@@ -36,3 +36,11 @@ En web, después de confirmar la transacción el estado se refleja mediante cons
 El flujo está implementado en web. La aplicación Android todavía está pendiente.
 
 Los cobros nuevos se guardan en caja antes del cierre. El módulo de [cierre de caja](PLAN_CAJA.md) vincula posteriormente las filas elegibles a sus cabeceras internas.
+
+## Boleta al confirmar el cobro
+
+**Pago recibido** guarda un solo pago por operación. Cada cobro con importe positivo en líneas gravadas, exoneradas o inafectas crea una venta para `clientehabitual` y genera su boleta local, incluso por debajo de S/ 5.00. Las líneas POR_REVISAR aparecen señaladas con el número del cobro y requieren tratamiento separado. Se conserva el cobro íntegro y el inventario descontado al capturar cada línea. La hora de emisión es la de generación del comprobante. Un reintento conserva el mismo pago y folio.
+
+Debe haber una serie de boleta activa. Si hay varias, indica en `COMPROBANTES_SERIE_CAJA` el ID de la serie que usará **Pago recibido**. La confirmación de un cobro que requiere boleta espera hasta que el comprobante pueda guardarse. Los cobros superiores a S/ 700 con cliente habitual requieren revisar la identificación del receptor.
+
+Un cobro compuesto solo por líneas POR_REVISAR se conserva para el contador sin crear una cabecera de venta ni consumir un correlativo. Los cobros históricos que quedaron pendientes con la regla anterior mantienen su estado. El XML se guarda al cobrar. El PDF se genera al abrirlo o imprimirlo. El envío nocturno queda pendiente.

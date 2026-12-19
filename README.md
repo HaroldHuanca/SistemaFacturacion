@@ -1,8 +1,9 @@
 # Sistema de facturación
 
-Las guías del piloto para [Arch Linux](docs/PILOTO_ARCH_LINUX.md) y [Linux Mint](docs/PILOTO_LINUX_MINT.md) incluyen la instalación desde un clon limpio y la carga del catálogo ficticio en una base aislada.
+Empieza con la guía de tu distribución. Ambas cubren la instalación y actualización, la migración de datos, los lectores, Piper y las pruebas de boletas y facturas.
 
-Si la tienda ya está instalada, sigue la [guía de actualización de la PC del piloto](docs/ACTUALIZAR_PC_PILOTO.md).
+- [Guía general para Arch Linux](docs/PILOTO_ARCH_LINUX.md)
+- [Guía general para Linux Mint](docs/PILOTO_LINUX_MINT.md)
 
 Para iniciar Laravel y el adaptador USB en desarrollo, ejecuta:
 

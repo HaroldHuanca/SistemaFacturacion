@@ -5,7 +5,7 @@ import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
 
 type Presentacion = { id: number; descripcion: string; nombre: string; precio_venta: string; unidad_fraccionable: boolean }
-type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean }
+type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean; afectacion: number; id_cobro: number | null }
 type Page<T> = { aviso_usb: number | null; audio_aviso_usb: boolean; data: T[]; current_page: number; last_page: number; total: number }
 type Group = { ventas: number[]; solicitud_id: string }
 type Pending = { lectura_usb?: number; presentacion: number; cantidad: string; solicita_comprobante: boolean | null; solicitud_id: string }
@@ -40,6 +40,7 @@ const sales = ref<Page<Sale>>()
 const pending = ref<Pending>()
 const busy = ref(false)
 const message = ref('')
+const comprobanteCobro = ref<number>()
 const warning = ref('')
 const error = ref('')
 const claveAviso = 'ultimo-aviso-usb:' + operator
@@ -76,6 +77,7 @@ async function request<T>(path: string, body?: Pending | Group | { efectivo_conf
 async function run(action: () => Promise<void>) {
     busy.value = true
     message.value = ''
+    comprobanteCobro.value = undefined
     warning.value = ''
     error.value = ''
     try {
@@ -195,11 +197,19 @@ async function collectSelection() {
     await run(async () => {
         if (!group.value) return
         try {
-            const data = await request<{ total: string }>(salePath + '/cobros', group.value)
+            const data = await request<{ total: string; comprobante?: number; boleta_estado?: string; lineas_por_revisar?: number }>(salePath + '/cobros', group.value)
             sessionStorage.removeItem(groupKey)
             group.value = undefined
             marks.value = {}
             message.value = 'Pago recibido · S/ ' + data.total
+            comprobanteCobro.value = data.comprobante
+            if (data.comprobante) message.value += ' · Boleta generada'
+            if (data.boleta_estado === 'pendiente_diaria') message.value += ' · Pendiente de boleta diaria'
+            if (data.boleta_estado === 'sin_importe') message.value += ' · Sin importe para emitir boleta'
+            if (data.boleta_estado === 'identificar_receptor') warning.value = 'El cobro se guardó. Identifica al cliente para revisar la emisión.'
+            if (data.lineas_por_revisar) {
+                warning.value += (warning.value ? ' ' : '') + data.lineas_por_revisar + ' línea(s) con afectación pendiente en el cobro.'
+            }
             avisoSonoro('success')
             await refreshSales(sales.value?.current_page)
         } catch (failure) {
@@ -261,7 +271,10 @@ onUnmounted(() => window.clearInterval(timer))
     <main class="mx-auto max-w-6xl px-5 pt-6 pb-28">
         <h1 class="mt-3 text-3xl font-semibold">Ventas individuales</h1>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
-        <p v-if="message" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ message }}</p>
+        <p v-if="message" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ message }}
+            <a v-if="comprobanteCobro" :href="'/api/v1/comprobantes/' + comprobanteCobro + '/pdf-58'"
+                target="_blank" rel="noopener" class="ml-2 underline">Ver boleta</a>
+        </p>
         <p v-if="warning" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">{{ warning }}</p>
 
         <BusquedaSugerida ref="buscador" class="mt-3 max-w-xl" etiqueta="Buscar producto por nombre o código"
@@ -322,7 +335,9 @@ onUnmounted(() => window.clearInterval(timer))
                         <tr v-for="sale in sales?.data" :key="sale.id" :class="{ 'cursor-pointer hover:bg-teal-50': selectable(sale), 'bg-teal-100': marks[sale.id] !== undefined }" @click="toggle(sale)">
                             <td class="p-3"><input v-if="selectable(sale) || marks[sale.id] !== undefined" type="checkbox" :checked="marks[sale.id] !== undefined" :disabled="!selectable(sale)" :aria-label="'Seleccionar venta ' + sale.id" @click.stop @change="toggle(sale)"></td>
                             <td class="p-3">{{ sale.fecha_hora.slice(11, 19) }}</td>
-                            <td class="p-3">{{ sale.descripcion_producto }} · {{ sale.nombre_presentacion }}</td>
+                            <td class="p-3">{{ sale.descripcion_producto }} · {{ sale.nombre_presentacion }}
+                                <span v-if="Number(sale.afectacion) === 4" class="block text-xs text-amber-900">Afectación por revisar<span v-if="sale.id_cobro"> · Cobro #{{ sale.id_cobro }}</span></span>
+                            </td>
                             <td class="p-3">{{ sale.cantidad }}</td><td class="p-3">S/ {{ sale.importe }}</td>
                             <td class="p-3"><span class="whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold" :class="sale.anulada || sale.estado === 2 ? 'bg-slate-100 text-slate-700' : sale.cobrada ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ sale.anulada || sale.estado === 2 ? 'Anulada' : sale.cobrada ? 'Cobrada' : 'Pendiente' }}</span></td>
                             <td class="p-3">

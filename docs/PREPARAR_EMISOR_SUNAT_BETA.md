@@ -1,6 +1,6 @@
 # Preparar el emisor para SUNAT Beta
 
-Usa esta guía durante la visita al local y al retomar el piloto en otra PC. La versión actual genera y descarga los comprobantes localmente. La conexión con SUNAT Beta corresponde al siguiente corte.
+Usa esta guía durante la visita al local y al retomar el piloto en otra PC. La versión actual genera y descarga los comprobantes localmente. La sección final describe cómo habilitar el envío manual a SUNAT Beta.
 
 ## 1. Qué revisar en el local
 
@@ -36,7 +36,7 @@ npm run build
 
 ## 3. Registrar el emisor y sus series
 
-Actualmente la configuración se guarda en MariaDB. Carga en `tbl_empresa` el RUC, la razón social, la dirección y el régimen confirmado. Guarda en tus notas del piloto el ubigeo, el código de establecimiento y la modalidad de emisión. El XML actual usa `0000` como código de local y todavía requiere un ajuste si el establecimiento confirmado usa otro código.
+Actualmente la configuración se guarda en MariaDB. Carga en `tbl_empresa` el RUC, la razón social, la dirección y el régimen confirmado. Anota el ubigeo, el código de establecimiento y la modalidad de emisión. El XML usa `0000` como código de local. La sección final indica cómo cargar los cambios geográficos para nuevos documentos.
 
 Conéctate a **la misma base de pruebas** desde tu cliente MariaDB. Puedes usar el siguiente comando reemplazando el host y el usuario por los que corresponden a esa PC. La terminal te pedirá la contraseña.
 
@@ -93,3 +93,37 @@ COMMIT;
 ## 5. Datos para el siguiente corte
 
 El entorno Beta usa `<RUC>MODDATOS` como usuario y `MODDATOS` como contraseña de prueba según SUNAT. El servicio permite probar la estructura de boletas y facturas sin un certificado registrado. Deja el usuario SOL real y el certificado de producción a cargo del titular. La configuración privada de un certificado de pruebas para firma local está en la [guía de comprobantes locales](COMPROBANTES_LOCALES.md). [Pautas de SUNAT Beta](https://orientacion.sunat.gob.pe/12-pautas-servicio-beta) · [Alcance del servicio Beta](https://cpe.sunat.gob.pe/noticias/servicio-beta-para-realizar-pruebas-ubl-21)
+
+## 6. Habilitar el envío manual en el piloto
+
+El botón está disponible para administradores sobre ventas directas vigentes con XML local. Aplica la migración en la base aislada. Registra los datos geográficos del emisor en esa misma base. El código de local se conserva en `0000`; verifica que coincide con el establecimiento. Para el local de Wanchaq, configura `080108`, distrito Wanchaq, provincia Cusco, departamento Cusco y el régimen confirmado en `tbl_empresa`. El régimen es información interna. El Facturador SUNAT anterior conserva sus propias credenciales y series.
+
+```sql
+-- Sustituye el RUC ficticio por el del emisor configurado en el piloto.
+UPDATE tbl_empresa
+SET ubigeo = '080108', distrito = 'WANCHAQ', provincia = 'CUSCO',
+    departamento = 'CUSCO', regimen = 'Régimen Especial'
+WHERE ruc = '20123456786';
+```
+
+Configura `SUNAT_BETA_BASE=tienda_piloto` en el `.env` privado con el nombre exacto de tu base de pruebas, que debe incluir `piloto` o `prueba` como componente. Ejecuta `php artisan config:clear`, `npm run build` y reinicia el servidor. Genera una boleta o factura nueva con receptor, productos e importes ficticios. Los XML ya guardados mantienen la dirección que tenían al crearse.
+
+En **Historial de ventas**, pulsa **Enviar a SUNAT Beta** y confirma el uso de datos ficticios. El diálogo indica si recibiste aceptación, observaciones, rechazo, una falla SOAP o un resultado incierto. Se envía un XML individual por intento mediante `sendBill`. Si Beta requiere otro flujo para boletas, su respuesta quedará registrada para preparar el Resumen Diario. Una respuesta de Beta se guarda separada del estado tributario de la venta. [Alcance del servicio Beta](https://cpe.sunat.gob.pe/noticias/servicio-beta-para-realizar-pruebas-ubl-21)
+
+La tabla `tbl_envios_sunat_beta` conserva el operador, comprobante, hora, código y mensaje de cada intento. Cuando llega un CDR se guarda el ZIP en el directorio privado de comprobantes junto al comprobante en `beta/<RUC>/<año>/<mes>/<serie-correlativo>/cdr/intento-<id>/` con su SHA-256. La columna **Estado fiscal** muestra el último resultado Beta con su código y mensaje. En **Acciones**, **Ver respuesta de Beta** abre una aceptación registrada. Tras un resultado incierto, revisa el intento antes de volver a enviarlo manualmente. Si el proceso quedó interrumpido en estado `en_curso`, comprueba primero que el proceso terminó y revisa el intento antes de desbloquearlo operativamente. El circuito de Resumen Diario, el envío de producción y la aplicación fiscal de CDR requieren un corte posterior.
+
+## Cola y aviso al cierre
+
+En una base aislada con datos ficticios, aplica las migraciones y configura en el `.env`:
+
+```dotenv
+SUNAT_BETA_BASE=tienda_piloto
+SUNAT_BETA_AUTOMATICO=true
+SUNAT_HORA_ALERTA=22:05
+```
+
+Usa el nombre de tu base piloto. Ejecuta `php artisan config:clear`, recompila los activos y reinicia con `php artisan tienda:iniciar`. El lanzador supervisa la cola en un proceso separado de la caja. En un despliegue con otro lanzador puedes supervisar `php artisan sunat:procesar-beta --continuo`.
+
+La cola automática se limita a nuevas boletas del cliente habitual con productos de prueba cuyos códigos empiezan por `PILOTO-`. Cada entrada se intenta una vez y la bitácora registra la respuesta. Las fallas con resultado definido quedan pendientes para **Enviar todos los pendientes**. Los resultados inciertos quedan en **Para revisión**, porque la ausencia de un CDR también puede significar que se perdió la respuesta después de transmitir. Una interrupción del proceso deja la entrada en revisión cuando vence su reserva. La factura de prueba conserva su envío manual.
+
+Desde las 22:05, hora de Lima, la sesión web de un administrador muestra un aviso si aún hay boletas en cola, pendientes o por revisar. Si el navegador está cerrado, el aviso aparece al abrirlo después de esa hora. El botón reencola las pendientes en segundo plano. Beta está desactivado para el envío automático por defecto. El código usa el servicio Beta y conserva el estado fiscal de producción separado.
