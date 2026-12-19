@@ -15,13 +15,19 @@ class HistorialVentasController
     public function __invoke(Request $request): JsonResponse
     {
         $filtros = $request->validate(['fecha' => ['nullable', 'date_format:Y-m-d']]);
+        $capturas = '(SELECT COUNT(*) FROM tbl_venta_individual i WHERE i.id_venta = v.id)';
+        $lineas = Schema::hasTable('tbl_comprobante_detalles')
+            ? "COALESCE((SELECT COUNT(*) FROM tbl_comprobante_ventas cv
+                JOIN tbl_comprobante_detalles cd ON cd.id_comprobante = cv.id_comprobante
+                WHERE cv.id_venta = v.id GROUP BY cv.id_comprobante), $capturas)"
+            : $capturas;
         $ventas = DB::table('tbl_ventas as v')
             ->leftJoin('tbl_clientes as c', 'c.id', '=', 'v.id_cliente')
             ->join('tbl_estados_venta as e', 'e.id', '=', 'v.estado')
             ->join('tbl_estados_fiscales as ef', 'ef.id', '=', 'v.estado_fiscal')
             ->select('v.id', 'v.id_cierre', 'v.fecha_hora', 'v.total', 'c.nombre as cliente', 'e.descripcion as estado', 'ef.descripcion as estado_fiscal')
             ->selectRaw('CASE WHEN v.solicitud_directa_id IS NOT NULL AND v.estado = 1 THEN 1 ELSE 0 END AS directa_vigente')
-            ->selectRaw('(SELECT COUNT(*) FROM tbl_venta_individual i WHERE i.id_venta = v.id) AS lineas')
+            ->selectRaw("$lineas AS lineas")
             ->selectRaw(Schema::hasTable('tbl_comprobante_ventas')
                 ? '(SELECT cv.id_comprobante FROM tbl_comprobante_ventas cv WHERE cv.id_venta = v.id) AS comprobante'
                 : 'NULL AS comprobante')

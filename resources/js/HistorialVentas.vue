@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ImprimirTicket from './ImprimirTicket.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import Swal from 'sweetalert2'
 import { confirmar } from './feedback'
@@ -194,6 +195,7 @@ onUnmounted(() => window.clearInterval(timer))
                             <button v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0" type="button"
                                 class="block underline" :disabled="ocupado" @click="cobrar(venta)">Pago recibido</button>
                             <template v-if="venta.comprobante">
+                                <ImprimirTicket :comprobante="venta.comprobante" />
                                 <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-a4'" target="_blank" rel="noopener" class="mr-2 underline">PDF A4</a>
                                 <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-58'" target="_blank" rel="noopener" class="mr-2 underline">PDF 58 mm</a>
                                 <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/xml'" class="underline">XML</a>

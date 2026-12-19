@@ -233,3 +233,16 @@ Coloca la copia del árbol de comprobantes en una ruta privada, configúrala en 
 | Lector visible sin capturar | Prueba el asistente, reconecta el lector y verifica que el lanzador esté en la sesión gráfica activa. Comprueba las reservas y la cuenta asignada. |
 | La muestra funciona, pero la caja queda en silencio | Prueba `pw-play public/audio/error-caja.wav` desde la cuenta del lanzador y verifica que el modelo Piper exista. |
 | Aparece un error HTTP | Revisa `storage/logs/laravel.log`. Antes de compartir, omite tokens, credenciales y datos del negocio. |
+
+## Consultar el piloto privado del puerto 8010
+
+Esta instalación local conserva los datos de MariaDB en `storage/app/private/piloto-ficticio/db/`. La instancia privada usa su propio socket y queda detenida al cerrar el lanzador. El esquema se llama `tienda_piloto`, igual que en otra instancia de esta PC. Para distinguirlos hay que indicar el socket correcto.
+
+Desde la raíz del proyecto, si el piloto está detenido, iniciar con `bash storage/app/private/piloto-ficticio/iniciar.sh`. Este lanzador local también inicia los lectores y la voz de caja. En otra terminal, desde la misma carpeta y con la cuenta de escritorio del piloto, abrir una sesión de consulta.
+
+```bash
+mariadb --no-defaults --socket="$PWD/storage/app/private/piloto-ficticio/db.sock" \
+  --user="$(id -un)" --init-command='SET SESSION TRANSACTION READ ONLY' tienda_piloto
+```
+
+Verificar con `SELECT DATABASE(), @@socket;`. Consultar los [detalles de la última boleta](VENTAS_INDIVIDUALES.md#productos-repetidos-en-un-cobro). Salir con `exit`. La opción de solo lectura es una precaución de sesión. Esta cuenta local tiene permisos administrativos en la instancia privada.

@@ -15,6 +15,13 @@ class ImprimirComprobanteLocal
 
     public function generar(string $xml, string $papel): string
     {
+        [$documento, $detalles] = $this->leer($xml);
+
+        return $this->archivos->pdf($documento, $detalles, $papel);
+    }
+
+    public function leer(string $xml): array
+    {
         $dom = new DOMDocument;
         abort_unless($dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING), 409,
             'El XML del comprobante requiere revisión.');
@@ -47,7 +54,7 @@ class ImprimirComprobanteLocal
             ];
         }
 
-        return $this->archivos->pdf([
+        return [[
             'tipo' => (int) $leer('cbc:InvoiceTypeCode', $raiz), 'serie' => $serie, 'correlativo' => $correlativo,
             'fecha' => new DateTimeImmutable(
                 $leer('cbc:IssueDate', $raiz).' '.$leer('cbc:IssueTime', $raiz), new DateTimeZone('America/Lima')
@@ -62,6 +69,6 @@ class ImprimirComprobanteLocal
             ],
             'bases' => array_map('strval', $bases), 'igv' => $leer('cac:TaxTotal/cbc:TaxAmount', $raiz),
             'total' => $leer('cac:LegalMonetaryTotal/cbc:PayableAmount', $raiz),
-        ], $detalles, $papel);
+        ], $detalles];
     }
 }

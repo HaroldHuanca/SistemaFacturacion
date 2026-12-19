@@ -12,7 +12,7 @@ class GenerarComprobanteLocal
 {
     public function __construct(private DatosComprobante $datos, private ArchivosComprobante $archivos, private ColaSunatBeta $cola) {}
 
-    public function generar(int $ventaId, int $serieId, int $tipo, object $cliente, string $fecha, BigDecimal $total): int
+    public function generar(int $ventaId, int $serieId, int $tipo, object $cliente, string $fecha, BigDecimal $total, bool $agrupar = false): int
     {
         $serie = DB::table('tbl_series as s')->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
             ->where(['s.id' => $serieId, 's.tipo' => $tipo, 's.activo' => true, 'e.activo' => true])
@@ -27,10 +27,10 @@ class GenerarComprobanteLocal
         $numero = max((int) $ultimo, (int) $serie->contador) + 1;
         abort_if($numero > 99999999, 409, 'La serie agotó sus correlativos de ocho dígitos.');
 
-        $detalles = DB::table('tbl_venta_individual as i')->join('tbl_productos as p', 'p.id', '=', 'i.id_producto')
+        $lineas = DB::table('tbl_venta_individual as i')->join('tbl_productos as p', 'p.id', '=', 'i.id_producto')
             ->join('tbl_unidades as u', 'u.id', '=', 'p.id_unidad')
-            ->where('i.id_venta', $ventaId)->orderBy('i.id')->get(['i.*', 'u.codigo as unidad'])
-            ->map(fn ($linea) => $this->datos->detalle($linea))->all();
+            ->where('i.id_venta', $ventaId)->orderBy('i.id')->get(['i.*', 'u.codigo as unidad']);
+        $detalles = $this->datos->detalles($lineas, $agrupar);
         $bases = array_fill_keys(['10', '20', '30'], BigDecimal::zero()->toScale(2));
         $igv = BigDecimal::zero()->toScale(2);
         foreach ($detalles as $fila) {

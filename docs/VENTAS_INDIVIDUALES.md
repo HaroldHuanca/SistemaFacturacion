@@ -44,3 +44,24 @@ Los cobros nuevos se guardan en caja antes del cierre. El módulo de [cierre de 
 Debe haber una serie de boleta activa. Si hay varias, indica en `COMPROBANTES_SERIE_CAJA` el ID de la serie que usará **Pago recibido**. La confirmación de un cobro que requiere boleta espera hasta que el comprobante pueda guardarse. Los cobros superiores a S/ 700 con cliente habitual requieren revisar la identificación del receptor.
 
 Un cobro compuesto solo por líneas POR_REVISAR se conserva para el contador sin crear una cabecera de venta ni consumir un correlativo. Los cobros históricos que quedaron pendientes con la regla anterior mantienen su estado. El XML se guarda al cobrar. El PDF se genera al abrirlo o imprimirlo. El envío nocturno queda pendiente.
+
+## Productos repetidos en un cobro
+
+Al confirmar **Pago recibido**, la boleta agrupa los escaneos del mismo producto y presentación con el mismo factor, precio y condiciones tributarias. Suma las cantidades y los importes ya redondeados por captura. Tres botellas de S/ 2,50 aparecen una vez con cantidad 3 e importe S/ 7,50. Un paquete de ese producto conserva su propio renglón. El historial muestra el número de detalles emitidos.
+
+La cabecera está en `tbl_ventas`. Cada detalle agrupado se guarda en `tbl_comprobante_detalles` antes de terminar la transacción del cobro. El XML y los PDF usan esos mismos importes. Para conciliar el inventario se conservan todas las capturas de `tbl_venta_individual` con su `id_venta`. La referencia del detalle apunta a la primera captura del grupo. Las reimpresiones respetan el XML original.
+
+Para consultar la última boleta de un cobro individual en la instancia privada del piloto, abrir MariaDB según la [guía de Arch](PILOTO_ARCH_LINUX.md#consultar-el-piloto-privado-del-puerto-8010) y ejecutar esta consulta.
+
+```sql
+SELECT v.id AS venta, d.descripcion, d.cantidad, d.precio_unitario, d.importe
+FROM tbl_ventas v
+JOIN tbl_comprobante_ventas cv ON cv.id_venta = v.id
+JOIN tbl_comprobante_detalles d ON d.id_comprobante = cv.id_comprobante
+WHERE v.id = (
+    SELECT MAX(c.id_venta) FROM tbl_comprobante_ventas c
+    JOIN tbl_ventas t ON t.id = c.id_venta
+    WHERE t.solicitud_directa_id IS NULL AND t.tipo_comprobante_solicitado = 3
+)
+ORDER BY d.id;
+```

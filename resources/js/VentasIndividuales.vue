@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ImprimirTicket from './ImprimirTicket.vue'
 import BusquedaSugerida from './BusquedaSugerida.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import Decimal from 'decimal.js'
@@ -272,6 +273,7 @@ onUnmounted(() => window.clearInterval(timer))
         <h1 class="mt-3 text-3xl font-semibold">Ventas individuales</h1>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="message" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ message }}
+            <ImprimirTicket v-if="comprobanteCobro" :comprobante="comprobanteCobro" />
             <a v-if="comprobanteCobro" :href="'/api/v1/comprobantes/' + comprobanteCobro + '/pdf-58'"
                 target="_blank" rel="noopener" class="ml-2 underline">Ver boleta</a>
         </p>

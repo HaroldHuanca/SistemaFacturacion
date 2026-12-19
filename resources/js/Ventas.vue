@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ImprimirTicket from './ImprimirTicket.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Decimal from 'decimal.js'
 import LectorUsb from './LectorUsb.vue'
@@ -201,6 +202,7 @@ onMounted(() => run(async () => {
         <p v-if="error" role="alert" class="mt-3 text-red-800">{{ error }}</p>
         <p v-if="salida" role="status" class="mt-3 rounded-lg bg-white p-3">{{ salida }}
             <template v-if="comprobante">
+                <ImprimirTicket :comprobante="comprobante" />
                 <a :href="'/api/v1/comprobantes/' + comprobante + '/pdf-a4'" target="_blank" rel="noopener" class="ml-2 underline">Ver e imprimir A4</a>
                 <a :href="'/api/v1/comprobantes/' + comprobante + '/pdf-58'" target="_blank" rel="noopener" class="ml-2 underline">Ver e imprimir 58 mm</a>
                 <a :href="'/api/v1/comprobantes/' + comprobante + '/xml'" class="ml-2 underline">Descargar XML</a>

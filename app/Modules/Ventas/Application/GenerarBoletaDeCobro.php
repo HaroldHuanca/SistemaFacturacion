@@ -46,7 +46,7 @@ class GenerarBoletaDeCobro
             'tipo_comprobante_solicitado' => 3, 'id_serie_solicitada' => $serie,
         ]);
         DB::table('tbl_venta_individual')->whereIn('id', $elegibles->pluck('id'))->update(['id_venta' => $venta]);
-        $comprobante = $this->comprobantes->generar($venta, $serie, 3, $cliente, $fecha, $total);
+        $comprobante = $this->comprobantes->generar($venta, $serie, 3, $cliente, $fecha, $total, agrupar: true);
 
         return ['comprobante' => $comprobante, 'boleta_estado' => 'generada', 'lineas_por_revisar' => $revisar];
     }

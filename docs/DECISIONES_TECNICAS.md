@@ -26,3 +26,13 @@ El cliente Kotlin usa Retrofit con las sesiones de acceso existentes. Obtiene el
 ## Comprobantes generados en el servidor
 
 Greenter genera UBL 2.1 y firma XML con PKCS#12 cuando está configurado. Dompdf genera la vista previa térmica. La aritmética se realiza con BigDecimal y se convierte a los tipos de Greenter en la serialización. Se conserva la numeración V3 con bloqueo de serie, una asignación por venta y archivos privados publicados antes del commit. Los documentos locales mantienen el estado fiscal pendiente. [Comprobantes locales](COMPROBANTES_LOCALES.md)
+
+## Detalle consolidado al cobrar ventas individuales
+
+Se conserva V3. Una cabecera en `tbl_ventas` agrupa las capturas de `tbl_venta_individual`. La vista `tbl_venta_detalles` sigue mostrando las capturas para conciliación. El detalle consolidado de la venta emitida se guarda una sola vez en `tbl_comprobante_detalles`, vinculado por `tbl_comprobante_ventas`. Cada grupo referencia su primera captura en orden de ID. Las demás conservan el mismo `id_venta` y sus relaciones con el cobro e inventario.
+
+En cada boleta nueva de cobro se suman cantidades e importes ya redondeados de líneas con el mismo producto, presentación, factor, precio, afectación, tipo de operación y condiciones de descuento y valor referencial. Se usa la descripción de la primera captura. La base y el IGV se calculan sobre el importe agrupado. El historial cuenta los detalles emitidos. No se modifican ventas directas, cobros previos ni archivos históricos.
+
+## Impresión térmica directa
+
+El endpoint autenticado `POST /api/v1/comprobantes/{comprobante}/ticket` comparte la lectura y la comprobación de integridad del XML con la descarga de PDF. El servidor decide la cola a través de `IMPRESORA_TICKET`. La aplicación entrega los bytes al proceso local `lp` por entrada estándar y sin intérprete de comandos. La conversión a PC850 y el filtrado de controles mantienen separados los datos del comprobante de los comandos ESC/POS. CUPS administra los trabajos pendientes. Se devuelve HTTP 202 al aceptar el trabajo y se evita el reenvío automático si el resultado es incierto.

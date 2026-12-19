@@ -86,6 +86,47 @@ class ComprobanteLocalTest extends TestCase
         }
     }
 
+    public function test_cobro_suma_importes_redondeados_y_respeta_primera_captura(): void
+    {
+        $datos = new DatosComprobante;
+        $primera = $this->captura(7);
+        $lineas = [$primera, $this->captura(8, ['id_producto' => 2, 'id_presentacion' => 2]), $this->captura(9)];
+        $detalles = $datos->detalles($lineas, agrupar: true);
+
+        $this->assertSame([7, 8], array_column($detalles, 'id_venta_individual'));
+        $this->assertSame('0.666', $detalles[0]['cantidad']);
+        // 0.333 × 2.50 redondea a 0.83 por captura. Recalcular el total daría 1.67.
+        $this->assertSame('1.66', $detalles[0]['importe']);
+        $this->assertSame('1.41', $detalles[0]['base_imponible']);
+        $this->assertSame('0.25', $detalles[0]['igv']);
+        $this->assertSame('0.333', $primera->cantidad);
+        $this->assertCount(3, $datos->detalles($lineas, agrupar: false));
+    }
+
+    public function test_cobro_separa_presentaciones_precios_y_afectaciones(): void
+    {
+        $lineas = [
+            $this->captura(1),
+            $this->captura(2, ['id_presentacion' => 2]),
+            $this->captura(3, ['precio_venta' => '3.0000', 'importe' => '1.00']),
+            $this->captura(4, ['afectacion' => 2]),
+            $this->captura(5, ['factor_conversion' => '6.000']),
+        ];
+
+        $this->assertCount(5, (new DatosComprobante)->detalles($lineas, agrupar: true));
+    }
+
+    private function captura(int $id, array $cambios = []): object
+    {
+        return (object) ($cambios + [
+            'id' => $id, 'id_producto' => 1, 'id_presentacion' => 1, 'afectacion' => 1,
+            'descripcion_producto' => 'Producto ficticio', 'nombre_presentacion' => 'Kilo',
+            'unidad' => 'KGM', 'factor_conversion' => '1.000', 'tipo_operacion' => 'ONEROSA',
+            'cantidad' => '0.333', 'importe' => '0.83', 'precio_venta' => '2.5000',
+            'descuento' => '0.00', 'valor_referencial' => null,
+        ]);
+    }
+
     private function detalles(): array
     {
         $datos = new DatosComprobante;

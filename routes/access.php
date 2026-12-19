@@ -68,6 +68,8 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::post('/comprobantes/sunat-beta/cola', [ColaSunatBetaController::class, 'reenviar'])->middleware('throttle:6,1');
         Route::post('/comprobantes/{comprobante}/sunat-beta', EnvioSunatBetaController::class)
             ->whereNumber('comprobante')->middleware('throttle:6,1');
+        Route::post('/comprobantes/{comprobante}/ticket', [ComprobanteLocalController::class, 'ticket'])
+            ->whereNumber('comprobante')->middleware('throttle:30,1');
         Route::get('/comprobantes/{comprobante}/{formato}', ComprobanteLocalController::class)
             ->whereNumber('comprobante')->whereIn('formato', ['pdf', 'xml', 'pdf-a4', 'pdf-58']);
         Route::get('/ventas-individuales', [VentaIndividualController::class, 'index']);

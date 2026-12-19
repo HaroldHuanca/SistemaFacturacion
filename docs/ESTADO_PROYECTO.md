@@ -116,3 +116,51 @@ Los dos comprobantes del piloto se migraron a rutas legibles por entorno, emisor
 **Boleta por operación y PDF bajo demanda.** Los nuevos cobros elegibles generan una boleta aunque el importe sea inferior a S/ 5.00. Los comprobantes nuevos guardan el XML y las vistas PDF se generan al abrirlas. Se verificó en MariaDB aislada una boleta de S/ 0.50, su reintento, los PDF en memoria, la lectura del PDF histórico y que un cobro compuesto solo por líneas POR_REVISAR conserve el pago sin generar venta ni boleta.
 
 **Cola de boletas de prueba.** Cuando se activa explícitamente para una base aislada, el lanzador procesa un primer intento por nueva boleta ficticia en segundo plano. El historial permite reencolar las pendientes y el encabezado alerta a las 22:05. Se verificaron la separación del cobro, el intento único, el reenvío explícito y el horario con MariaDB aislada y respuestas remotas simuladas. [Cola de SUNAT Beta](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
+
+## Actualización del piloto Arch del 18/12/2026
+
+Se aplicó la migración de comprobantes locales, se instalaron las dependencias de Composer y se compiló la interfaz web. Pasaron 31 pruebas de Laravel con SQLite en memoria y cuatro de audio en Python. El lanzador privado del piloto con `--host=0.0.0.0 --port=8000` arrancó el adaptador USB y la API respondió correctamente desde la IP LAN del propio servidor.
+
+En esta instalación quedan pendientes el alta del emisor y sus series para comprobantes locales, la impresión física y las pruebas desde el teléfono y los lectores conectados. Para verificar un lector sin registrar ventas, usar **Lectores USB → Probar lector**.
+
+## Actualización de Arch del 19/12/2026
+
+Se actualizó el piloto a `24a12a4` con respaldo en frío y volcado SQL privado. El lanzador carga intl y SOAP además de PDO MySQL. Se aplicaron las dos migraciones de Beta y se configuró un directorio privado de comprobantes. Los envíos a SUNAT siguen desactivados.
+
+Pasaron la compilación web, 33 pruebas de Laravel en SQLite en memoria y 4 de audio. La API de salud respondió y el acceso web devolvió HTTP 200 en localhost. Queda verificar los lectores físicos, la impresión y Android en LAN.
+
+## Piloto ficticio de comprobantes en Arch del 19/12/2026
+
+En esta PC, ejecutar `bash storage/app/private/piloto-ficticio/iniciar.sh` desde la raíz y abrir http://127.0.0.1:8010/acceso. Detener con Ctrl+C. La instancia privada de MariaDB usa su propio socket y el esquema `tienda_piloto`. El catálogo histórico permanece en la instancia anterior. El piloto ficticio guarda sus archivos en `storage/documentos/piloto-ficticio`. Los lectores, la voz y SUNAT Beta están desactivados en este lanzador.
+
+Se verificaron el acceso del administrador y las series por API. El emisor ficticio de la guía tiene B001 y F001 con el siguiente correlativo 1. Hay cinco productos ficticios y un cliente de prueba con RUC. Queda emitir la primera boleta y factura locales y revisar el XML y las vistas PDF.
+
+El lanzador ficticio ahora inicia el adaptador USB con un token independiente y sin heredar los teclados autorizados de la caja original. Se verificaron HTTP 200 en acceso y salud y los reportes del adaptador. Se detectó un candidato USB y una impresora portátil USB. Quedan por identificar el segundo lector y el controlador de la térmica y configurar su cola en CUPS.
+
+Se detectaron los candidatos USB `f219` y `Scanner`. La cola local de CUPS `Advance_ADV7011N` usa papel de 58 × 260 mm a 203 dpi. El filtro local `pdftoadv7011` convierte PDF a ESC/POS con 384 puntos de ancho y recorta filas vacías al inicio y al final. El perfil y el instalador de esta PC están en `storage/app/private/piloto-ficticio/impresora/`. Pasaron la validación del PPD y la conversión de un PDF ficticio. Queda comprobar en papel el ancho, la legibilidad y el avance final, además de probar ambos lectores.
+
+En i3 faltaba el agente gráfico de Polkit. Se instaló `polkit-gnome`, se configuró su inicio con la sesión y se validó la configuración con `i3 -C`. El asistente autorizó únicamente el f219. El adaptador lo detectó autorizado y accesible. Falta probar la lectura y confirmar su activación en el gestor. El segundo equipo requiere autorización independiente.
+
+## Catálogo histórico en el piloto de lectores del 19/12/2026
+
+A solicitud del usuario, la instancia local del puerto 8010 ahora combina los cinco productos ficticios con 1.077 productos históricos. Aunque el lanzador conserva el nombre `piloto-ficticio`, esta base ya contiene datos comerciales. Mantener SUNAT Beta desactivado y usar otra instancia exclusivamente ficticia para pruebas externas.
+
+Se respaldó la base de destino y se copiaron en una transacción categorías, productos y presentaciones con sus códigos, precios y afectaciones. Se aplicaron saldos de prueba de 100 unidades por producto con movimiento inicial y mínimo de 50 según el importador del piloto. No se trasladaron terceros ni operaciones. Se verificaron 1.082 productos activos, 1.084 presentaciones, 1.082 códigos distintos y coincidencia de las 11 lecturas previas sin reprocesarlas. Pendiente comprobar una lectura nueva con cada equipo.
+
+El usuario confirmó la impresión física en la Advance desde el diálogo del sistema con Ctrl+Mayús+P en Brave. Se retiró `--sin-voz` del lanzador del puerto 8010 y se inició el anunciador para la sesión en curso sin reiniciar la caja. PipeWire reprodujo la muestra de Daniela. La voz corresponde a las ventas individuales nuevas y excluye las ventas directas.
+
+## Agrupación de productos al cobrar ventas individuales
+
+Las boletas nuevas y el historial consolidan las capturas compatibles. Se conserva el esquema V3 y la trazabilidad de pagos, inventario y lecturas. Ver [flujo y consulta](VENTAS_INDIVIDUALES.md#productos-repetidos-en-un-cobro).
+
+Pasaron 35 pruebas de Laravel con 339 aserciones. En una MariaDB aislada con datos ficticios se verificaron cuatro capturas (tres botellas y un paquete), dos detalles persistidos, el XML, el PDF de 58 mm, el historial, los movimientos y el reintento con un único pago de S/ 21,00. Queda verificar en papel una nueva boleta agrupada en la Advance.
+
+## Impresión de tickets desde la caja
+
+Se habilitó **Imprimir ticket** en Ventas, Ventas individuales e Historial. El piloto usa la cola Advance_ADV7011N mediante `IMPRESORA_TICKET`. Ver [cambio de impresora](COMPROBANTES_LOCALES.md#imprimir-ticket-en-la-caja).
+
+Pasaron la compilación Vue y 39 pruebas Laravel con 359 aserciones. Se envió una única muestra ficticia a la Advance mediante el servicio de impresión de la aplicación. CUPS completó el trabajo 29 como datos raw. Queda confirmar en papel la nitidez, los acentos y el ancho de 32 columnas.
+
+## Android en el piloto de Arch
+
+El puerto 8010 solo atendía en localhost. Se habilitó el acceso en la IPv4 de la Wi-Fi para la sesión en curso y se añadió al lanzador privado el modo opcional [--lan](ANDROID_CAJA.md#piloto-privado-de-arch-en-el-puerto-8010). Salud y sesión CSRF devolvieron HTTP 200 desde la laptop en ambas direcciones. Queda confirmar el inicio de sesión desde el teléfono y el próximo arranque con la opción LAN.

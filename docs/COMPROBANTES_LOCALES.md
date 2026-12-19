@@ -58,3 +58,17 @@ php artisan comprobantes:migrar-archivos --base=tiendadb_piloto_limpio
 ```
 
 Sustituye el nombre por el de la base conectada. La migración verifica el SHA-256, copia los archivos y actualiza en una transacción las rutas de cada comprobante y sus CDR Beta. Conserva las copias anteriores como respaldo. Si la huella difiere o el destino contiene otro archivo, revisa el comprobante indicado antes de repetir el comando. Al terminar, comprueba en el historial la apertura de ambos tamaños de PDF y la descarga del XML.
+
+## Imprimir ticket en la caja
+
+En el servidor Linux, consulta las colas con `lpstat -p`. Configura en el archivo privado `.env` el nombre exacto de una cola CUPS compatible con ESC/POS de 58 mm. Ejemplo del piloto de Arch
+
+```dotenv
+IMPRESORA_TICKET=Advance_ADV7011N
+```
+
+Para cambiar de impresora, instala primero la cola de reemplazo en CUPS y cambia el valor. Para desactivar el botón, deja el valor vacío. Si Laravel usa caché de configuración, ejecuta `php artisan config:clear`. Reinicia el lanzador entre operaciones y recarga las pantallas. La selección se aplica a los clientes de esta instalación y conserva la impresora predeterminada del escritorio.
+
+Pulsa **Imprimir ticket** después de registrar una venta directa, al confirmar un cobro individual con boleta o desde **Historial de ventas**. El servidor lee el XML verificado, prepara texto ESC/POS de 32 columnas con tabla PC850 y lo envía como una copia en modo raw. El ticket conserva la advertencia de vista previa del piloto. Para una impresora de hojas usa el PDF A4. Si prefieres el visor PDF en Brave, Ctrl+Mayús+P abre el diálogo del sistema.
+
+La confirmación de envío indica que CUPS aceptó el trabajo. Una impresora desconectada puede imprimirlo al volver a conectarse. Consulta `lpstat -o` antes de reintentar o cambiar de cola. Para evitar dobles clics, la misma cola bloquea el mismo comprobante durante ocho segundos. La reimpresión no vuelve a cobrar ni modifica existencias.

@@ -41,6 +41,31 @@ class DatosComprobante
         ];
     }
 
+    public function detalles(iterable $lineas, bool $agrupar): array
+    {
+        $grupos = [];
+        foreach ($lineas as $linea) {
+            $clave = $agrupar ? json_encode([
+                $linea->id_producto, $linea->id_presentacion, $linea->factor_conversion,
+                $linea->precio_venta, $linea->afectacion, $linea->tipo_operacion,
+                $linea->descuento, $linea->valor_referencial,
+            ], JSON_THROW_ON_ERROR) : $linea->id;
+
+            if (! isset($grupos[$clave])) {
+                $grupos[$clave] = clone $linea;
+
+                continue;
+            }
+
+            // Conservar el primer ID y sumar lo cobrado, incluido el redondeo de cada captura.
+            $grupo = $grupos[$clave];
+            $grupo->cantidad = (string) BigDecimal::of($grupo->cantidad)->plus($linea->cantidad);
+            $grupo->importe = (string) BigDecimal::of($grupo->importe)->plus($linea->importe);
+        }
+
+        return array_map($this->detalle(...), array_values($grupos));
+    }
+
     public function detalle(object $linea): array
     {
         $afectacion = self::AFECTACIONES[(int) $linea->afectacion] ?? null;
