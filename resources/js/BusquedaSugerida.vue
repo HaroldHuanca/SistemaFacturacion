@@ -1,4 +1,5 @@
-<script setup lang="ts" generic="T extends { id?: number }">
+<script setup lang="ts" generic="T extends { id?: number | null }">
+import { Search } from 'lucide-vue-next'
 import { getCurrentInstance, onUnmounted, ref, shallowRef } from 'vue'
 
 const props = defineProps<{
@@ -91,13 +92,16 @@ onUnmounted(cancelar)
 <template>
     <div class="relative">
         <label :for="id + '-input'" class="text-sm font-medium">{{ etiqueta }}</label>
-        <input :id="id + '-input'" ref="campo" v-model="consulta" class="access-input mt-1" type="search"
-            role="combobox" autocomplete="off" maxlength="200" aria-autocomplete="list" :aria-expanded="abierta && lista"
-            :aria-controls="id" :aria-activedescendant="abierta && filas.length ? id + '-' + activa : undefined"
-            :disabled="disabled" @input="programar" @focus="abierta = !!consulta" @blur="abierta = false"
-            @keydown.enter.prevent="enter" @keydown.down.prevent="mover(1)" @keydown.up.prevent="mover(-1)" @keydown.esc.prevent="abierta = false">
+        <div class="caja-busqueda-campo relative mt-1">
+            <Search :size="18" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-600" />
+            <input :id="id + '-input'" ref="campo" v-model="consulta" class="access-input" type="search"
+                role="combobox" autocomplete="off" maxlength="200" aria-autocomplete="list" :aria-expanded="abierta && lista"
+                :aria-controls="id" :aria-activedescendant="abierta && filas.length ? id + '-' + activa : undefined"
+                :disabled="disabled" @input="programar" @focus="abierta = !!consulta" @blur="abierta = false"
+                @keydown.enter.prevent="enter" @keydown.down.prevent="mover(1)" @keydown.up.prevent="mover(-1)" @keydown.esc.prevent="abierta = false">
+        </div>
         <ul v-if="abierta && lista" :id="id" role="listbox" class="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-            <li v-for="(item, indice) in filas" :id="id + '-' + indice" :key="item.id ?? indice" role="option" :aria-selected="indice === activa"
+            <li v-for="(item, indice) in filas" :id="id + '-' + indice" :key="item.id ?? 'sin-presentacion-' + indice" role="option" :aria-selected="indice === activa"
                 class="cursor-pointer px-3 py-2 hover:bg-teal-50" :class="{ 'bg-teal-100': indice === activa }"
                 @mousemove="activa = indice" @mousedown.prevent @click="elegir(item)">{{ texto(item) }}</li>
             <li v-if="!filas.length" class="px-3 py-2 text-slate-600" role="presentation">Sin coincidencias</li>

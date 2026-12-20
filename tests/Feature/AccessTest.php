@@ -62,18 +62,40 @@ class AccessTest extends TestCase
         $credentials = ['nombre_usuario' => $seller->nombre_usuario, 'password' => 'incorrecta'];
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->postJson('/api/v1/sesion', $credentials)->assertUnauthorized();
+            $this->postJson('/api/v1/sesion', $credentials)->assertUnauthorized()
+                ->assertJsonPath('intentos_sesion', $attempt)
+                ->assertJsonPath('limite_intentos', 5)
+                ->assertJsonPath('reintentar_en', $attempt === 5 ? 900 : 0);
             $this->assertSame($attempt, $seller->fresh()->intentos);
         }
 
         $this->assertTrue($seller->fresh()->bloqueado_hasta->equalTo(now()->addMinutes(15)->startOfSecond()));
         $credentials['password'] = self::PASSWORD;
-        $this->postJson('/api/v1/sesion', $credentials)->assertUnauthorized();
+        $this->travel(1)->minutes();
+        $this->postJson('/api/v1/sesion', $credentials)->assertUnauthorized()
+            ->assertJsonPath('reintentar_en', 840);
 
-        $this->travel(15)->minutes();
+        $this->travel(14)->minutes();
         $this->postJson('/api/v1/sesion', $credentials)->assertOk();
         $this->assertSame(0, $seller->fresh()->intentos);
         $this->assertNull($seller->fresh()->bloqueado_hasta);
+    }
+
+    public function test_session_feedback_does_not_reveal_that_an_account_is_locked_or_exists(): void
+    {
+        $this->freezeTime();
+        $seller = $this->seller();
+        $seller->intentos = 5;
+        $seller->bloqueado_hasta = now()->addMinutes(10);
+        $seller->save();
+
+        $locked = $this->postJson('/api/v1/sesion', [
+            'nombre_usuario' => $seller->nombre_usuario, 'password' => 'incorrecta',
+        ])->assertUnauthorized()->assertJsonPath('intentos_sesion', 1)
+            ->assertJsonPath('reintentar_en', 0)->json();
+        $this->postJson('/api/v1/sesion', [
+            'nombre_usuario' => 'cuenta-inexistente', 'password' => 'incorrecta',
+        ])->assertUnauthorized()->assertExactJson($locked);
     }
 
     public function test_administrator_manages_only_sellers(): void

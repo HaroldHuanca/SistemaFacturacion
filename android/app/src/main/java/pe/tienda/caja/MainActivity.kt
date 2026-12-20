@@ -2,15 +2,16 @@ package pe.tienda.caja
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
-import android.content.res.ColorStateList
-import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
+import android.text.method.PasswordTransformationMethod
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.*
@@ -26,6 +27,16 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    private val estilo by lazy { EstiloCaja(this) }
+    private val descubrimiento by lazy { BuscarServidorLan(this) }
+    private var dialogoBusqueda: AlertDialog? = null
+    private var instalaLan: String? = null
+    private var nombreServidor: String? = null
+    private var intentos: Intentos? = null
+    private var marcarBloqueo: Runnable? = null
+
+    private data class Intentos(val usuario: String, val cantidad: Int, val limite: Int, val hasta: Long)
+
     private val preferencias by lazy { getSharedPreferences("caja-piloto", MODE_PRIVATE) }
     private val reloj = Handler(Looper.getMainLooper())
     private val red = Executors.newSingleThreadExecutor()
@@ -36,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var filas: LinearLayout
     private lateinit var resultados: LinearLayout
     private lateinit var buscador: EditText
+    private lateinit var barraPago: LinearLayout
+    private lateinit var indicadorPagina: TextView
     private lateinit var botonPago: Button
     private lateinit var botonReintento: Button
     private lateinit var anterior: Button
@@ -50,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var fecha: String? = null
     private var busquedaActual = 0
     private var ultimoAviso: Int? = null
+    private var ultimaLista: Triple<String?, Int, String>? = null
     private val seleccion = linkedMapOf<Long, BigDecimal>()
     private var audio: SoundPool? = null
     private var errorId = 0
@@ -75,6 +89,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         direccion = preferencias.getString("servidor", "").orEmpty()
+        instalaLan = preferencias.getString("servidor_lan_id", null)
+        nombreServidor = preferencias.getString("servidor_lan_nombre", null)
         if (direccion.isNotEmpty()) api = runCatching { CajaApi(direccion) }.getOrNull()
         audio = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build()
@@ -88,10 +104,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         reloj.post(refresco)
+        marcarBloqueo?.run()
+        if (usuario == null && instalaLan != null && dialogoBusqueda == null) buscarServidor(recordado = true)
     }
 
     override fun onStop() {
         reloj.removeCallbacks(refresco)
+        marcarBloqueo?.let(reloj::removeCallbacks)
+        dialogoBusqueda?.dismiss()
+        descubrimiento.detener()
         super.onStop()
     }
 
@@ -99,38 +120,147 @@ class MainActivity : ComponentActivity() {
         reloj.removeCallbacksAndMessages(null)
         red.shutdownNow()
         busquedas.shutdownNow()
+        descubrimiento.cerrar()
         audio?.release()
         super.onDestroy()
     }
 
-    private fun estructura(titulo: String) {
-        raiz = columna(16).apply { setBackgroundColor(Color.rgb(248, 250, 250)) }
-        raiz.setOnApplyWindowInsetsListener { vista, insets ->
+    private fun estructura(titulo: String, scroll: Boolean = false) {
+        marcarBloqueo?.let(reloj::removeCallbacks)
+        marcarBloqueo = null
+        raiz = columna(0)
+        val base = if (scroll) ScrollView(this).apply {
+            isFillViewport = true
+            addView(raiz)
+        } else raiz
+        base.setBackgroundColor(estilo.fondo)
+        base.setOnApplyWindowInsetsListener { vista, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val borde = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                vista.setPadding(dp(16) + borde.left, dp(12) + borde.top, dp(16) + borde.right, dp(12) + borde.bottom)
+                vista.setPadding(dp(16) + borde.left, dp(12) + borde.top, dp(16) + borde.right, dp(10) + borde.bottom)
             } else {
                 @Suppress("DEPRECATION")
-                vista.setPadding(dp(16), dp(12) + insets.systemWindowInsetTop, dp(16), dp(12) + insets.systemWindowInsetBottom)
+                vista.setPadding(dp(16), dp(12) + insets.systemWindowInsetTop, dp(16), dp(10) + insets.systemWindowInsetBottom)
             }
             insets
         }
-        setContentView(raiz)
-        val cabecera = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        cabecera.addView(texto(titulo, 21), LinearLayout.LayoutParams(0, -2, 1f))
-        cabecera.addView(boton("Servidor") { configurarServidor() })
-        raiz.addView(cabecera)
-        mensaje = texto("", 15)
-        raiz.addView(mensaje)
+        setContentView(base)
+        base.requestApplyInsets()
+
+        val cabecera = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = estilo.forma(0xff142c3c.toInt(), 18)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        cabecera.addView(ImageView(this).apply { setImageResource(R.drawable.ic_caja_marca) },
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(10) })
+        cabecera.addView(estilo.texto(titulo, 20, estilo.superficie, fuerte = true).apply {
+            isAccessibilityHeading = true
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        cabecera.addView(boton("Servidor") { buscarServidor() })
+        raiz.addView(cabecera, margen(inferior = 10))
+        mensaje = estilo.texto("", 14).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        raiz.addView(mensaje, margen(inferior = 8))
     }
 
-    private fun configurarServidor() {
-        if (ocupado) return
+    private fun elegirServidor(nueva: String, descubierto: ServidorLan? = null, redibujar: Boolean = true) {
+        val id = descubierto?.id
+        if (direccion == nueva && instalaLan == id) {
+            if (descubierto != null && nombreServidor != descubierto.nombre) {
+                nombreServidor = descubierto.nombre
+                preferencias.edit().putString("servidor_lan_nombre", nombreServidor).apply()
+                if (usuario == null && redibujar) acceso()
+            }
+            return
+        }
+        val anterior = api
+        if (usuario != null && anterior != null) red.execute { runCatching { anterior.salir() } }
+        val cambios = preferencias.edit().putString("servidor", nueva)
+            .putString("servidor_lan_id", id).putString("servidor_lan_nombre", descubierto?.nombre)
+        if (id != null && instalaLan == null && direccion == nueva) {
+            val prefijo = "operacion:$direccion:"
+            preferencias.all.filterKeys { it.startsWith(prefijo) }.forEach { (clave, valor) ->
+                val destino = "operacion:lan:$id:" + clave.removePrefix(prefijo)
+                if (valor is String && !preferencias.contains(destino)) cambios.putString(destino, valor).remove(clave)
+            }
+        }
+        cambios.apply()
+        usuario = null
+        intentos = null
+        api = CajaApi(nueva)
+        direccion = nueva
+        instalaLan = id
+        nombreServidor = descubierto?.nombre
+        if (redibujar) acceso() else marcarBloqueo?.run()
+    }
+
+    private fun buscarServidor(recordado: Boolean = false) {
+        if (ocupado || isFinishing) return
+        if (recordado) {
+            val esperado = instalaLan ?: return
+            descubrimiento.iniciar({ servidor ->
+                if (!ocupado && usuario == null && dialogoBusqueda == null && servidor.id == esperado) {
+                    descubrimiento.detener()
+                    elegirServidor(servidor.direccion, servidor, redibujar = false)
+                }
+            }, {})
+            return
+        }
+        if (dialogoBusqueda != null) return
+        val panel = columna(20)
+        val estado = estilo.texto("Buscando cajas en la red local…", 15, estilo.secundaria)
+        estado.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val opciones = columna(0)
+        panel.addView(estado, margen(inferior = 10))
+        panel.addView(ScrollView(this).apply {
+            addView(opciones)
+            isFillViewport = false
+        }, LinearLayout.LayoutParams(-1, dp(180)))
+        val dialogo = AlertDialog.Builder(this).setTitle("Buscar servidor").setView(panel)
+            .setNeutralButton("Ingresar dirección", null)
+            .setNegativeButton("Cerrar", null)
+            .setPositiveButton("Buscar de nuevo", null).create()
+        dialogoBusqueda = dialogo
+        dialogo.setOnDismissListener {
+            dialogoBusqueda = null
+            descubrimiento.detener()
+        }
+        fun buscar() {
+            estado.text = "Buscando cajas en la red local…"
+            opciones.removeAllViews()
+            descubrimiento.iniciar({ servidor ->
+                estado.text = "Elige la caja a la que quieres conectarte."
+                opciones.addView(boton("${servidor.nombre} · " + servidor.direccion.removePrefix("http://").trimEnd('/'),
+                    icono = R.drawable.ic_caja_red) {
+                    dialogo.dismiss()
+                    elegirServidor(servidor.direccion, servidor)
+                    mostrar("Servidor seleccionado: ${servidor.nombre}")
+                }, margen(inferior = 6))
+            }, {
+                if (opciones.childCount == 0) estado.text =
+                    "No se encontraron cajas. Comprueba que el teléfono y el servidor estén en la misma red."
+            })
+        }
+        dialogo.show()
+        dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { buscar() }
+        dialogo.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            dialogo.dismiss()
+            configurarDireccion()
+        }
+        buscar()
+    }
+
+    private fun configurarDireccion() {
         val campo = entrada("IP o URL del servidor").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(direccion)
         }
-        val dialogo = AlertDialog.Builder(this).setTitle("Servidor de caja").setView(campo)
+        val panel = columna(20).apply { addView(campo) }
+        val dialogo = AlertDialog.Builder(this).setTitle("Dirección del servidor").setView(panel)
             .setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
         dialogo.setOnShowListener {
             dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -138,16 +268,8 @@ class MainActivity : ComponentActivity() {
                     campo.error = e.message
                     return@setOnClickListener
                 }
-                if (direccion != nueva) {
-                    val anterior = api
-                    if (usuario != null && anterior != null) red.execute { runCatching { anterior.salir() } }
-                    usuario = null
-                    api = CajaApi(nueva)
-                    direccion = nueva
-                    preferencias.edit().putString("servidor", nueva).apply()
-                }
                 dialogo.dismiss()
-                if (usuario == null) acceso()
+                if (direccion != nueva) elegirServidor(nueva)
                 mostrar("Servidor guardado.")
             }
         }
@@ -155,21 +277,68 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceso() {
-        estructura("Tienda · Caja")
-        raiz.addView(texto(if (direccion.isBlank()) "Configura la dirección del servidor." else direccion, 14))
-        val nombre = entrada("Usuario")
+        estructura("Tienda · Caja", scroll = true)
+        val conexion = estilo.panel(14, 16)
+        conexion.addView(estilo.texto(nombreServidor ?: if (direccion.isBlank()) "Selecciona el servidor" else "Servidor guardado", 17, fuerte = true))
+        val detalle = when {
+            direccion.isBlank() -> "Conecta el teléfono a la red de la tienda."
+            instalaLan != null -> "Busca esta caja en la red al abrir la app."
+            else -> direccion.removePrefix("http://").trimEnd('/')
+        }
+        conexion.addView(estilo.texto(detalle, 14, estilo.secundaria), margen(superior = 4, inferior = 10))
+        conexion.addView(boton("Buscar servidor", principal = direccion.isBlank(), icono = R.drawable.ic_caja_red) { buscarServidor() })
+        raiz.addView(conexion, margen(inferior = 12))
+
+        val formulario = estilo.panel(16, 16)
+        formulario.addView(estilo.texto("Iniciar sesión", 24, fuerte = true).apply {
+            isAccessibilityHeading = true
+        }, margen(inferior = 12))
+        val nombre = entrada("Usuario").apply { setAutofillHints(View.AUTOFILL_HINT_USERNAME) }
         val clave = entrada("Contraseña").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+            typeface = android.graphics.Typeface.DEFAULT
         }
-        raiz.addView(nombre)
-        raiz.addView(clave)
-        raiz.addView(boton("Iniciar sesión") {
-            val caja = api ?: return@boton configurarServidor()
+        formulario.addView(nombre, margen(inferior = 10))
+        formulario.addView(clave)
+        formulario.addView(CheckBox(this).apply {
+            text = "Mostrar contraseña"
+            setTextColor(estilo.tinta)
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, marcada ->
+                val posicion = clave.selectionEnd
+                clave.transformationMethod = if (marcada) null else PasswordTransformationMethod.getInstance()
+                clave.setSelection(posicion.coerceIn(0, clave.length()))
+            }
+        })
+        val estado = estilo.texto("", 14, estilo.aviso).apply {
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = estilo.forma(estilo.avisoFondo, 10)
+            visibility = View.GONE
+        }
+        formulario.addView(estado, margen(inferior = 10))
+        val entrar = boton("Iniciar sesión", principal = true) {
+            val caja = api ?: return@boton buscarServidor()
             val login = nombre.text.toString().trim()
             val password = clave.text.toString()
             if (login.isBlank() || password.isEmpty()) return@boton mostrar("Completa el usuario y la contraseña.", true)
-            ejecutar({ caja.iniciar(login, password) }) {
+            val destino = direccion
+            val id = instalaLan
+            ejecutar({
+                if (id != null && !comprobarServidorLan(destino, id)) {
+                    throw IllegalStateException("La caja guardada no responde. Usa Buscar servidor para verificar su dirección.")
+                }
+                caja.iniciar(login, password)
+            }, finalizado = {
+                marcarBloqueo?.run()
+            }, fallo = { error ->
+                if (error is FalloApi && error.estado == 401 && error.limite > 0) {
+                    intentos = Intentos(login, error.intentos, error.limite, SystemClock.elapsedRealtime() + error.espera * 1000L)
+                }
+                informar(error)
+            }) {
                 clave.text.clear()
+                intentos = null
                 usuario = it
                 pagina = 1
                 fecha = null
@@ -178,13 +347,35 @@ class MainActivity : ComponentActivity() {
                 pantallaCaja()
                 cargarVentas()
             }
-        })
+        }
+        formulario.addView(entrar)
+        raiz.addView(formulario)
+        marcarBloqueo = object : Runnable {
+            override fun run() {
+                reloj.removeCallbacks(this)
+                val actual = intentos?.takeIf { it.usuario.equals(nombre.text.toString().trim(), ignoreCase = true) }
+                val segundos = actual?.let { ((it.hasta - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0) } ?: 0
+                estado.visibility = if (actual != null) View.VISIBLE else View.GONE
+                estado.text = when {
+                    actual == null -> ""
+                    segundos > 0 -> "Intentos en esta sesión: ${actual.cantidad} de ${actual.limite}. Espera sugerida: ${segundos / 60} min ${segundos % 60} s."
+                    actual.cantidad >= actual.limite -> "Ya puedes volver a intentar."
+                    else -> "Intentos fallidos en esta sesión: ${actual.cantidad} de ${actual.limite}."
+                }
+                entrar.isEnabled = !ocupado
+                if (segundos > 0) reloj.postDelayed(this, 1000)
+            }
+        }
+        nombre.doAfterTextChanged { marcarBloqueo?.run() }
+        marcarBloqueo?.run()
     }
 
     private fun pantallaCaja() {
         estructura("Ventas individuales")
-        val barra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        barra.addView(texto(usuario?.optString("nombre_usuario").orEmpty(), 15), LinearLayout.LayoutParams(0, -2, 1f))
+        ultimaLista = null
+        val barra = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        barra.addView(estilo.texto(usuario?.optString("nombre_usuario").orEmpty(), 14, estilo.secundaria, fuerte = true),
+            LinearLayout.LayoutParams(0, -2, 1f))
         barra.addView(boton("Cerrar sesión") {
             val caja = api ?: return@boton
             ejecutar({ caja.salir() }) {
@@ -192,7 +383,7 @@ class MainActivity : ComponentActivity() {
                 acceso()
             }
         })
-        raiz.addView(barra)
+        raiz.addView(barra, margen(inferior = 8))
 
         buscador = entrada("Producto, presentación o código")
         buscador.isSingleLine = true
@@ -210,29 +401,26 @@ class MainActivity : ComponentActivity() {
                 true
             }
         }
-        raiz.addView(buscador)
-        val acciones = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        acciones.addView(boton("Escanear") {
+        val controles = estilo.panel(10, 16)
+        controles.addView(buscador, margen(inferior = 8))
+        val acciones = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        acciones.addView(boton("Escanear", principal = true, icono = R.drawable.ic_caja_scan) {
             if (ocupado || pendiente() != null) return@boton mostrar("Resuelve primero la operación pendiente.")
             escaner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.ONE_D_CODE_TYPES)
                 .setCaptureActivity(EscanerCajaActivity::class.java)
                 .setPrompt("Centra el código de barras dentro del recuadro")
                 .setBeepEnabled(false).setOrientationLocked(false))
-        })
-        acciones.addView(boton("Fecha") { elegirFecha() })
-        acciones.addView(boton("Hoy") { cambiarFecha(null) })
-        raiz.addView(acciones)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        acciones.addView(boton("Fecha") { elegirFecha() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        acciones.addView(boton("Hoy") { cambiarFecha(null) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        controles.addView(acciones)
+        raiz.addView(controles, margen(inferior = 8))
 
         botonReintento = boton("Reintentar operación") { pendiente()?.let { enviar(it) } }
-        raiz.addView(botonReintento)
+        raiz.addView(botonReintento, margen(inferior = 6))
         botonReintento.visibility = if (pendiente() == null) View.GONE else View.VISIBLE
-        estadoSeleccion = texto("", 15)
-        raiz.addView(estadoSeleccion)
-        botonPago = boton("Pago recibido") { pagar() }
-        raiz.addView(botonPago)
-        seleccionActual()
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { isFillViewport = false }
         val contenido = columna(0)
         resultados = columna(0)
         filas = columna(0)
@@ -241,12 +429,27 @@ class MainActivity : ComponentActivity() {
         scroll.addView(contenido)
         raiz.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val navegacion = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val navegacion = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         anterior = boton("Anterior") { if (pagina > 1 && !consultando) { pagina--; cargarVentas() } }
         siguiente = boton("Siguiente") { if (pagina < ultimaPagina && !consultando) { pagina++; cargarVentas() } }
         navegacion.addView(anterior)
+        indicadorPagina = estilo.texto("Página 1", 14, estilo.secundaria).apply { gravity = Gravity.CENTER }
+        navegacion.addView(indicadorPagina, LinearLayout.LayoutParams(0, -2, 1f))
         navegacion.addView(siguiente)
-        raiz.addView(navegacion)
+        anterior.isEnabled = false
+        siguiente.isEnabled = false
+        raiz.addView(navegacion, margen(superior = 4))
+        barraPago = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = estilo.forma(estilo.claro, 14, estilo.borde)
+            setPadding(dp(10), dp(8), dp(8), dp(8))
+        }
+        estadoSeleccion = estilo.texto("", 15, estilo.marca, fuerte = true)
+        barraPago.addView(estadoSeleccion, LinearLayout.LayoutParams(0, -2, 1f))
+        botonPago = boton("Pago recibido", principal = true) { pagar() }
+        barraPago.addView(botonPago)
+        raiz.addView(barraPago, margen(superior = 6))
+        seleccionActual()
     }
 
     private fun buscar(consulta: String, version: Int, primero: Boolean = false) {
@@ -264,7 +467,7 @@ class MainActivity : ComponentActivity() {
                     } else if (primero && !ocupado) {
                         elegir(opciones.first())
                     } else opciones.forEach { item ->
-                        resultados.addView(boton("$item · S/ ${item.precio}") { if (!ocupado) elegir(item) })
+                        resultados.addView(boton(item.sugerencia) { if (!ocupado) elegir(item) })
                     }
                 }.onFailure { informar(it) }
             }
@@ -319,6 +522,7 @@ class MainActivity : ComponentActivity() {
         fecha = nueva
         pagina = 1
         seleccion.clear()
+        ultimaLista = null
         seleccionActual()
         cargarVentas()
     }
@@ -346,33 +550,83 @@ class MainActivity : ComponentActivity() {
             ultimoAviso = datos.optInt("aviso_usb")
             mostrar("Producto no encontrado.", true)
         }
+        val vista = Triple(fecha, pagina, datos.optInt("last_page", 1).toString() + ":" + lista.toString())
+        if (vista == ultimaLista) return
+        ultimaLista = vista
         filas.removeAllViews()
-        filas.addView(texto(fecha?.let { "Ventas del $it" } ?: "Ventas de hoy", 18))
-        if (lista.length() == 0) filas.addView(texto("Sin ventas para mostrar.", 15))
+        filas.addView(estilo.texto(fecha?.let { "Ventas del $it" } ?: "Ventas de hoy", 19, fuerte = true),
+            margen(superior = 5, inferior = 7))
+        if (lista.length() == 0) {
+            filas.addView(estilo.panel(14, 14).apply {
+                addView(estilo.texto("Sin ventas para mostrar.", 15, estilo.secundaria))
+            })
+        }
         for (i in 0 until lista.length()) {
             val venta = Venta(lista.getJSONObject(i))
             if (!venta.seleccionable) seleccion.remove(venta.id)
-            val fila = columna(8).apply { setBackgroundColor(Color.WHITE) }
-            if (venta.seleccionable) fila.addView(CheckBox(this).apply {
-                text = venta.texto
-                isChecked = seleccion.containsKey(venta.id)
-                setOnCheckedChangeListener { _, marcada ->
-                    if (marcada) seleccion[venta.id] = venta.importe.toBigDecimal() else seleccion.remove(venta.id)
+            val marcada = seleccion.containsKey(venta.id)
+            val fila = estilo.panel(12, 14).apply {
+                if (marcada) background = estilo.forma(estilo.claro, 14, estilo.marca)
+            }
+            val cabecera = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            if (venta.seleccionable) cabecera.addView(CheckBox(this).apply {
+                contentDescription = "Seleccionar ${venta.producto}, venta ${venta.id}"
+                isChecked = marcada
+                setOnCheckedChangeListener { _, elegida ->
+                    if (elegida) seleccion[venta.id] = venta.importe.toBigDecimal() else seleccion.remove(venta.id)
+                    fila.background = estilo.forma(if (elegida) estilo.claro else estilo.superficie,
+                        14, if (elegida) estilo.marca else estilo.borde)
                     seleccionActual()
                 }
-            }) else fila.addView(texto(venta.texto, 15))
-            if (venta.anulable && usuario?.optInt("rol") == 1) fila.addView(boton("Anular") { anular(venta) })
-            filas.addView(fila, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+                fila.setOnClickListener { toggle() }
+            })
+            cabecera.addView(estilo.texto(venta.producto, 16, fuerte = true), LinearLayout.LayoutParams(0, -2, 1f))
+            cabecera.addView(estilo.texto("S/ ${venta.importe}", 17, fuerte = true).apply {
+                setPadding(dp(8), 0, 0, 0)
+            })
+            fila.addView(cabecera)
+            val detalle = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            detalle.addView(estilo.texto("${venta.hora} · Cant. ${venta.cantidad}", 13, estilo.secundaria),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            val rotulo = when {
+                venta.anulada -> "Anulada"
+                venta.cobrada -> "Cobrada"
+                else -> "Pendiente"
+            }
+            val color = when {
+                venta.anulada -> estilo.peligro
+                venta.cobrada -> estilo.marca
+                else -> estilo.aviso
+            }
+            detalle.addView(estilo.texto(rotulo, 13, color, fuerte = true).apply {
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                background = estilo.forma(when {
+                    venta.anulada -> estilo.peligroFondo
+                    venta.cobrada -> estilo.claro
+                    else -> estilo.avisoFondo
+                }, 12)
+            })
+            fila.addView(detalle, margen(superior = 5))
+            if (venta.anulable && usuario?.optInt("rol") == 1) fila.addView(boton("Anular") { anular(venta) },
+                LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = dp(6) })
+            filas.addView(fila, margen(inferior = 8))
         }
         ultimaPagina = datos.optInt("last_page", 1)
+        indicadorPagina.text = "Página $pagina de $ultimaPagina"
         anterior.isEnabled = pagina > 1
         siguiente.isEnabled = pagina < ultimaPagina
+        navegacionVisible(ultimaPagina > 1)
         seleccionActual()
+    }
+
+    private fun navegacionVisible(visible: Boolean) {
+        (indicadorPagina.parent as View).visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun seleccionActual() {
         val total = seleccion.values.fold(BigDecimal.ZERO, BigDecimal::add)
         estadoSeleccion.text = "${seleccion.size} seleccionadas · S/ $total"
+        barraPago.visibility = if (seleccion.isEmpty()) View.GONE else View.VISIBLE
         botonPago.isEnabled = seleccion.isNotEmpty() && pendiente() == null
     }
 
@@ -418,7 +672,10 @@ class MainActivity : ComponentActivity() {
         dialogo.show()
     }
 
-    private fun clavePendiente(): String = "operacion:$direccion:${usuario?.optInt("id")}"
+    private fun clavePendiente(): String {
+        val destino = instalaLan?.let { "lan:$it" } ?: direccion
+        return "operacion:$destino:${usuario?.optInt("id")}"
+    }
     private fun pendiente(): JSONObject? = if (usuario == null) null else
         preferencias.getString(clavePendiente(), null)?.let(::JSONObject)
 
@@ -460,14 +717,19 @@ class MainActivity : ComponentActivity() {
                     mostrar("Venta registrada · S/ ${respuesta.optString("importe")}" +
                         if (respuesta.optBoolean("advertencia_stock")) " · Stock negativo" else "")
                 }
-                "cobro" -> { seleccion.clear(); mostrar("Pago recibido · S/ ${respuesta.optString("total")}") }
+                "cobro" -> {
+                    seleccion.clear()
+                    ultimaLista = null
+                    seleccionActual()
+                    mostrar("Pago recibido · S/ ${respuesta.optString("total")}")
+                }
                 else -> mostrar("Anulación registrada.")
             }
             cargarVentas()
         }
     }
 
-    private fun <T> ejecutar(accion: () -> T, finalizado: () -> Unit = {}, listo: (T) -> Unit) {
+    private fun <T> ejecutar(accion: () -> T, finalizado: () -> Unit = {}, fallo: (Throwable) -> Unit = ::informar, listo: (T) -> Unit) {
         if (ocupado) return
         ocupado = true
         red.execute {
@@ -475,7 +737,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 ocupado = false
-                resultado.onSuccess(listo).onFailure { informar(it) }
+                resultado.onSuccess(listo).onFailure(fallo)
                 finalizado()
             }
         }
@@ -497,27 +759,21 @@ class MainActivity : ComponentActivity() {
 
     private fun mostrar(texto: String, fallo: Boolean = false) {
         mensaje.text = texto
-        mensaje.setTextColor(if (fallo) Color.rgb(147, 30, 30) else Color.rgb(16, 75, 65))
+        mensaje.visibility = View.VISIBLE
+        mensaje.setTextColor(if (fallo) estilo.peligro else estilo.marca)
+        mensaje.background = estilo.forma(if (fallo) estilo.peligroFondo else estilo.claro, 12)
         if (fallo && pistaLista) audio?.play(errorId, 1f, 1f, 0, 0, 1f)
     }
 
-    private fun dp(valor: Int) = (valor * resources.displayMetrics.density).toInt()
-    private fun columna(padding: Int) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-    }
-    private fun texto(contenido: String, tamano: Int) = TextView(this).apply {
-        text = contenido
-        textSize = tamano.toFloat()
-        setTextColor(Color.rgb(32, 47, 46))
-        setPadding(0, dp(5), 0, dp(5))
-    }
-    private fun entrada(etiqueta: String) = EditText(this).apply { hint = etiqueta; contentDescription = etiqueta }
-    private fun boton(etiqueta: String, accion: () -> Unit) = Button(this).apply {
-        text = etiqueta
-        isAllCaps = false
-        backgroundTintList = ColorStateList.valueOf(Color.rgb(227, 242, 236))
-        setTextColor(Color.rgb(19, 64, 51))
-        setOnClickListener { accion() }
+    private fun dp(valor: Int) = estilo.dp(valor)
+    private fun columna(padding: Int) = estilo.panel(padding)
+    private fun texto(contenido: String, tamano: Int) = estilo.texto(contenido, tamano)
+    private fun entrada(etiqueta: String) = estilo.entrada(etiqueta)
+    private fun boton(etiqueta: String, principal: Boolean = false, icono: Int? = null, accion: () -> Unit) =
+        estilo.boton(etiqueta, principal, icono, accion)
+
+    private fun margen(superior: Int = 0, inferior: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(superior)
+        bottomMargin = dp(inferior)
     }
 }

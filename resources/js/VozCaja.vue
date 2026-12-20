@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
-import { AudioLines, Play } from 'lucide-vue-next'
 
 defineProps<{ administrador: boolean }>()
 
@@ -57,11 +57,8 @@ onUnmounted(() => audio?.pause())
 
 <template>
     <div v-if="voces.length" class="relative" @keydown.esc="abierta = false">
-        <button type="button" class="flex items-center gap-2 rounded-lg p-2 text-slate-700 hover:bg-slate-100"
-            :aria-expanded="abierta" aria-controls="voces-caja" @click="abierta = !abierta">
-            <AudioLines :size="19" aria-hidden="true" /><span>Voz de caja</span>
-        </button>
-        <div v-if="abierta" id="voces-caja" class="absolute right-0 z-40 mt-2 grid w-64 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+        <Accion icono="voz" etiqueta="Voz de caja" :aria-expanded="abierta" aria-controls="voces-caja" @click="abierta = !abierta" />
+        <div v-if="abierta" id="voces-caja" class="absolute -right-12 z-40 sm:right-0 mt-2 grid w-64 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
             <p class="text-sm">Activa: {{ voces.find(voz => voz.id === activa)?.nombre }}</p>
             <label class="text-sm">Voz
                 <select v-model="seleccion" class="access-input mt-1" :disabled="ocupada">
@@ -69,11 +66,8 @@ onUnmounted(() => audio?.pause())
                 </select>
             </label>
             <div class="flex gap-2">
-                <button type="button" class="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1"
-                    :disabled="!voces.some(voz => voz.id === seleccion && voz.muestra)" @click="probar">
-                    <Play :size="15" aria-hidden="true" /> Escuchar
-                </button>
-                <button v-if="administrador" type="button" class="access-button" :disabled="ocupada || seleccion === activa" @click="guardar">Usar voz</button>
+                <Accion icono="reproducir" etiqueta="Escuchar muestra" :disabled="!voces.some(voz => voz.id === seleccion && voz.muestra)" @click="probar" />
+                <Accion icono="verificar" etiqueta="Usar voz" texto estilo="primario" v-if="administrador" :disabled="ocupada || seleccion === activa" @click="guardar" />
             </div>
             <p v-if="error" role="alert" class="text-sm text-red-800">{{ error }}</p>
         </div>

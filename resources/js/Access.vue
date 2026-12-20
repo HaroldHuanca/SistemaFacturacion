@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, ref } from 'vue'
 
 type User = { id: number; nombre_usuario: string; rol: number }
@@ -120,12 +121,12 @@ function resetPassword(seller: Seller) {
 
 <template>
     <main class="mx-auto max-w-4xl px-5 py-10 sm:py-16">
-        <a class="text-sm font-medium text-blue-800 underline" href="/">Sistema de facturación</a>
+        <Accion icono="tienda" etiqueta="Sistema de facturación" texto href="/" />
         <h1 class="mt-3 text-3xl font-semibold tracking-tight">{{ user ? 'Mi sesión' : 'Acceso al sistema' }}</h1>
         <p v-if="!ready" role="status" class="mt-4">Consultando sesión…</p>
         <p v-if="message" role="status" class="mt-4 rounded-lg bg-white px-4 py-3 text-slate-800">{{ message }}</p>
 
-        <form v-if="ready && !user" class="mt-6 max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6" @submit.prevent="signIn">
+        <form v-if="ready && !user" class="caja-panel mt-6 grid max-w-md gap-4" @submit.prevent="signIn">
             <label class="block">
                 Usuario
                 <input v-model="login.nombre_usuario" class="access-input mt-1" autocomplete="username" maxlength="50" required>
@@ -134,7 +135,7 @@ function resetPassword(seller: Seller) {
                 Contraseña
                 <input v-model="login.password" class="access-input mt-1" type="password" autocomplete="current-password" maxlength="255" required>
             </label>
-            <button class="access-button" :disabled="busy">Iniciar sesión</button>
+            <Accion icono="acceder" etiqueta="Iniciar sesión" tipo="submit" texto estilo="primario" :disabled="busy" />
         </form>
 
         <template v-if="user">
@@ -142,14 +143,16 @@ function resetPassword(seller: Seller) {
                 <div>
                     <p class="font-semibold">{{ user.nombre_usuario }}</p>
                     <p class="text-sm text-slate-600">{{ user.rol === adminRole ? 'Administrador' : 'Vendedor' }}</p>
-                    <a class="text-sm font-medium text-blue-800 underline" href="/productos">Ver productos</a>
-                    <a class="ml-4 text-sm font-medium text-blue-800 underline" href="/inventario">Inventario</a>
-                    <a class="ml-4 text-sm font-medium text-blue-800 underline" href="/ventas-individuales">Ventas individuales</a>
-                    <a v-if="user.rol === adminRole" class="ml-4 text-sm font-medium text-blue-800 underline" href="/compras">Compras</a>
-                    <a class="ml-4 text-sm font-medium text-blue-800 underline" href="/clientes">Clientes</a>
-                    <a v-if="user.rol === adminRole" class="ml-4 text-sm font-medium text-blue-800 underline" href="/proveedores">Proveedores</a>
+                    <div class="acciones mt-3">
+                        <Accion icono="producto" etiqueta="Ver productos" texto href="/productos" />
+                        <Accion icono="inventario" etiqueta="Inventario" texto href="/inventario" />
+                        <Accion icono="caja" etiqueta="Ventas individuales" texto href="/ventas-individuales" />
+                        <Accion icono="compra" etiqueta="Compras" texto v-if="user.rol === adminRole" href="/compras" />
+                        <Accion icono="clientes" etiqueta="Clientes" texto href="/clientes" />
+                        <Accion icono="compra" etiqueta="Proveedores" texto v-if="user.rol === adminRole" href="/proveedores" />
+                    </div>
                 </div>
-                <button class="access-button" type="button" :disabled="busy" @click="signOut">Cerrar sesión</button>
+                <Accion icono="salir" etiqueta="Cerrar sesión" texto :disabled="busy" @click="signOut" />
             </div>
 
             <section v-if="user.rol === adminRole" class="mt-8 space-y-5">
@@ -160,7 +163,7 @@ function resetPassword(seller: Seller) {
                     <label>Correo (opcional)<input v-model="newSeller.correo" class="access-input mt-1" type="email" maxlength="254"></label>
                     <label>Contraseña (12–128 caracteres)<input v-model="newSeller.password" class="access-input mt-1" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
                     <label>Confirmar contraseña<input v-model="newSeller.password_confirmation" class="access-input mt-1" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-                    <button class="access-button justify-self-start" :disabled="busy">Crear cuenta</button>
+                    <Accion icono="nuevoUsuario" etiqueta="Crear cuenta" tipo="submit" texto estilo="primario" :disabled="busy" class="justify-self-start" />
                 </form>
                 <p v-if="sellers.length === 0" class="text-slate-600">Aún no hay vendedores.</p>
                 <ul v-else class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
@@ -171,16 +174,16 @@ function resetPassword(seller: Seller) {
                                 <p class="text-sm text-slate-600">{{ seller.activo ? 'Activo' : 'Inactivo' }}<template v-if="seller.correo"> · {{ seller.correo }}</template></p>
                             </div>
                             <div class="flex flex-wrap gap-3 text-sm font-medium text-blue-800">
-                                <button class="underline" type="button" :disabled="busy" @click="toggleSeller(seller)">{{ seller.activo ? 'Desactivar' : 'Activar' }}</button>
-                                <button class="underline" type="button" :disabled="busy" @click="selectReset(seller)">Restablecer contraseña</button>
+                                <Accion icono="poder" :etiqueta="seller.activo ? 'Desactivar cuenta' : 'Activar cuenta'" :disabled="busy" @click="toggleSeller(seller)" />
+                                <Accion icono="clave" etiqueta="Restablecer contraseña" :disabled="busy" @click="selectReset(seller)" />
                             </div>
                         </div>
                         <form v-if="resetFor?.id === seller.id" class="mt-4 grid gap-3 sm:grid-cols-2" @submit.prevent="resetPassword(seller)">
                             <label>Nueva contraseña<input v-model="reset.password" class="access-input mt-1" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
                             <label>Confirmar contraseña<input v-model="reset.password_confirmation" class="access-input mt-1" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
                             <div class="flex gap-3 sm:col-span-2">
-                                <button class="access-button" :disabled="busy">Guardar contraseña</button>
-                                <button type="button" class="underline" :disabled="busy" @click="selectReset(null)">Cancelar</button>
+                                <Accion icono="guardar" etiqueta="Guardar contraseña" tipo="submit" texto estilo="primario" :disabled="busy" />
+                                <Accion icono="cancelar" etiqueta="Cancelar" texto :disabled="busy" @click="selectReset(null)" />
                             </div>
                         </form>
                     </li>

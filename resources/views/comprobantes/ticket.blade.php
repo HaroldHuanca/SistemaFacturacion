@@ -19,7 +19,10 @@
     <header>
         <p>{{ $doc['emisor'] }}<br>RUC {{ $doc['ruc'] }}</p>
         <p>{{ $doc['direccion'] }}</p>
-        <h1>{{ $doc['tipo'] === 1 ? 'Factura' : 'Boleta de venta' }} {{ $doc['serie'] }}-{{ $doc['correlativo'] }}</h1>
+        <h1>{{ match ($doc['tipo']) { 1 => 'Factura', 7 => 'Nota de crédito', default => 'Boleta de venta' } }} {{ $doc['serie'] }}-{{ $doc['correlativo'] }}</h1>
+        @if ($doc['tipo'] === 7)
+            <p>Comprobante original {{ $doc['folio_original'] }}<br>{{ $doc['motivo'] }}</p>
+        @endif
         <p class="aviso">VISTA PREVIA · NO ENVIADO A SUNAT</p>
     </header>
     <p>Fecha {{ $doc['fecha']->format('d/m/Y H:i') }}<br>Cliente {{ $doc['receptor']['nombre'] }}

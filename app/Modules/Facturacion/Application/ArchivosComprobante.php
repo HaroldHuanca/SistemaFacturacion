@@ -10,8 +10,10 @@ use Greenter\Model\Company\Company;
 use Greenter\Model\Sale\FormaPagos\FormaPagoContado;
 use Greenter\Model\Sale\Invoice;
 use Greenter\Model\Sale\Legend;
+use Greenter\Model\Sale\Note;
 use Greenter\Model\Sale\SaleDetail;
 use Greenter\Xml\Builder\InvoiceBuilder;
+use Greenter\Xml\Builder\NoteBuilder;
 use Greenter\XMLSecLibs\Sunat\SignedXml;
 use Illuminate\Support\Facades\Storage;
 use Luecano\NumeroALetras\NumeroALetras;
@@ -79,8 +81,13 @@ class ArchivosComprobante
             ->setTotalImpuestos((float) $fila['igv']), $detalles);
 
         // Greenter recibe float para serializar. La aritmética y el almacenamiento usan decimales.
-        $modelo = (new Invoice)->setUblVersion('2.1')->setTipoOperacion('0101')
-            ->setTipoDoc($doc['tipo'] === 1 ? '01' : '03')->setSerie($doc['serie'])
+        $esNota = $doc['tipo'] === 7;
+        $modelo = $esNota
+            ? (new Note)->setTipDocAfectado($doc['tipo_original'])->setNumDocfectado($doc['folio_original'])
+                ->setCodMotivo($doc['codigo_motivo'])->setDesMotivo($cdata($doc['motivo']))
+            : (new Invoice)->setTipoOperacion('0101');
+        $modelo->setUblVersion('2.1')
+            ->setTipoDoc(sprintf('%02d', $doc['tipo']))->setSerie($doc['serie'])
             ->setCorrelativo((string) $doc['correlativo'])->setFechaEmision($doc['fecha'])
             ->setTipoMoneda('PEN')->setCompany($empresa)->setClient($cliente)
             ->setMtoOperGravadas((float) $doc['bases']['10'])->setMtoOperExoneradas((float) $doc['bases']['20'])
@@ -94,7 +101,7 @@ class ArchivosComprobante
             $modelo->setFormaPago(new FormaPagoContado);
         }
 
-        $xml = (new InvoiceBuilder)->build($modelo);
+        $xml = ($esNota ? new NoteBuilder : new InvoiceBuilder)->build($modelo);
         $dom = new \DOMDocument;
         if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');

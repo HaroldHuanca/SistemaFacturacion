@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import Swal from 'sweetalert2'
 
@@ -35,6 +36,6 @@ onUnmounted(() => window.clearInterval(timer))
 
 <template>
     <aside v-if="visible" class="bg-amber-100 px-4 py-2 text-sm text-amber-950">
-        Hay boletas pendientes en SUNAT Beta. <a class="underline" href="/ventas/historial">Ver historial</a>
+        Hay boletas pendientes en SUNAT Beta. <Accion icono="historial" etiqueta="Ver historial" texto href="/ventas/historial" />
     </aside>
 </template>

@@ -20,7 +20,8 @@ class VentaIndividualController
     {
         $fecha = $request->validate(['fecha' => ['nullable', 'date_format:Y-m-d']])['fecha'] ?? null;
         $hoy = ($fecha ? Carbon::parse($fecha, 'America/Lima') : now('America/Lima'))->startOfDay();
-        $sinComprobante = Schema::hasTable('tbl_comprobante_ventas')
+        $tieneComprobantes = Schema::hasTable('tbl_comprobante_ventas');
+        $sinComprobante = $tieneComprobantes
             ? ' AND NOT EXISTS (SELECT 1 FROM tbl_comprobante_ventas cv WHERE cv.id_venta = v.id)'
             : '';
         $ventas = DB::table('tbl_venta_individual as i')
@@ -33,6 +34,11 @@ class VentaIndividualController
             ->where('i.fecha_hora', '<', $hoy->copy()->addDay()->toDateTimeString())
             ->orderByDesc('i.id')
             ->select('i.id', 'i.id_venta', 'i.descripcion_producto', 'i.nombre_presentacion', 'i.cantidad', 'i.importe', 'i.fecha_hora', 'i.anulada', 'i.afectacion', 'cl_actual.id_cobro')
+            ->selectRaw($tieneComprobantes
+                ? "(SELECT CONCAT(s.serie, '-', c.correlativo) FROM tbl_comprobante_ventas cv
+                    JOIN tbl_comprobantes c ON c.id = cv.id_comprobante JOIN tbl_series s ON s.id = c.id_serie
+                    WHERE cv.id_venta = i.id_venta) AS folio"
+                : 'NULL AS folio')
             ->selectRaw('COALESCE(v.estado, IF(i.anulada, 2, 1)) AS estado')
             ->selectRaw('CASE WHEN EXISTS (SELECT 1 FROM tbl_cobro_lineas cl JOIN tbl_pagos cp ON cp.id_cobro=cl.id_cobro WHERE cl.id_linea=i.id AND cp.revertido=0) OR (v.total > 0 AND (SELECT COALESCE(SUM(p.importe), 0) FROM tbl_pagos p WHERE p.id_venta = v.id AND p.revertido = 0) >= v.total) THEN 1 ELSE 0 END AS cobrada')
             ->selectRaw('COALESCE(pago_actual.importe, i.importe) AS importe_anulacion')

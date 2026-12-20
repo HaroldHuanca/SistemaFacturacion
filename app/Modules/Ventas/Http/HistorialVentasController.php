@@ -37,6 +37,11 @@ class HistorialVentasController
                     WHERE li.id_venta = v.id AND EXISTS (
                         SELECT 1 FROM tbl_pagos p WHERE p.id_cobro = cl.id_cobro AND p.revertido = 0
                     ))) AS cobrado')
+            ->selectRaw(Schema::hasTable('tbl_devoluciones')
+                ? '(SELECT COALESCE(SUM(d.reembolso), 0) FROM tbl_devoluciones d
+                    JOIN tbl_comprobante_ventas cv ON cv.id_comprobante = d.id_comprobante_original
+                    WHERE cv.id_venta = v.id) AS reembolsado'
+                : '0 AS reembolsado')
             ->selectRaw('CASE WHEN v.estado = 1 AND v.id_cierre IS NULL AND (v.solicitud_directa_id IS NOT NULL OR v.tipo_comprobante_solicitado = 3) THEN 1 ELSE 0 END AS enviable_beta')
             ->when(isset($filtros['fecha']), function ($query) use ($filtros) {
                 $dia = Carbon::parse($filtros['fecha'], 'America/Lima')->startOfDay();

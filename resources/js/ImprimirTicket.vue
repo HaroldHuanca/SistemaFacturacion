@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Accion from './Accion.vue'
 import Swal from 'sweetalert2'
 
 const props = defineProps<{ comprobante: number }>()
@@ -29,7 +30,7 @@ async function imprimir() {
 </script>
 
 <template>
-    <button v-if="habilitada" type="button" class="access-button mx-1 my-1" :disabled="enviando" @click="imprimir">
-        {{ enviando ? 'Enviando…' : 'Imprimir ticket' }}
-    </button>
+    <Accion v-if="habilitada" icono="imprimir" estilo="primario"
+        :etiqueta="enviando ? 'Enviando a la impresora…' : 'Enviar a la impresora térmica'"
+        :disabled="enviando" @click="imprimir" />
 </template>

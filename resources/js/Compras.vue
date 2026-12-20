@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import Decimal from 'decimal.js'
 import LectorUsb from './LectorUsb.vue'
 import BusquedaSugerida from './BusquedaSugerida.vue'
-import { sugerencias } from './sugerencias'
+import { presentacionPorBarras, sugerirPresentaciones, textoPresentacion, type PresentacionSugerida } from './sugerencias'
 import { avisoSonoro, confirmar } from './feedback'
 
 type Option = { id: number; nombre: string; documento?: string }
@@ -22,10 +23,8 @@ const catalogs = ref<Catalogs>({ almacenes: [], proveedores: [], sustentos: [], 
 const purchases = ref<Page<Entry>>()
 const form = ref<Purchase>()
 const bonificacionPorPresentacion = ref<Record<number, string>>({})
-const product = ref<Product>()
 const buscador = ref<{ focus: () => void }>()
 const modoBonificacion = ref(false)
-const presentations = ref<Presentation[]>([])
 const newSupplier = ref(false)
 const supplier = ref({ nombre: '', tipo_documento: 0, documento: '' })
 const dirty = ref(false)
@@ -61,12 +60,6 @@ async function run(action: () => Promise<void>) {
     }
 }
 
-function cleanPicker() {
-    product.value = undefined
-    presentations.value = []
-    newSupplier.value = false
-}
-
 function newPurchase() {
     if (dirty.value && !window.confirm('¿Descartar los cambios del borrador actual?')) return
     form.value = {
@@ -75,7 +68,8 @@ function newPurchase() {
     }
     bonificacionPorPresentacion.value = {}
     dirty.value = false
-    cleanPicker()
+    newSupplier.value = false
+    modoBonificacion.value = false
 }
 
 async function load(page = 1) {
@@ -95,39 +89,37 @@ async function open(id: number) {
         bonificacionPorPresentacion.value[id] = numero(bonificacionPorPresentacion.value[id]).plus(bono.cantidad).toString()
     }
     dirty.value = false
-    cleanPicker()
+    newSupplier.value = false
+    modoBonificacion.value = false
 }
 
-async function buscarProductos(consulta: string, signal: AbortSignal) {
-    return (await sugerencias<Product>('/api/v1/productos', consulta, signal)).filter(item => item.activo).slice(0, 8)
-}
-
-async function choose(item: Product, consulta = '') {
-    let directa: Presentation | undefined
+async function choose(item: PresentacionSugerida) {
+    if (busy.value || form.value?.estado !== 1) return
     await run(async () => {
-        const detail = await api<Product & { presentaciones: Presentation[] }>('/api/v1/productos/' + item.id)
-        product.value = detail
-        presentations.value = detail.presentaciones.filter(row => row.activo)
-        const exacta = presentations.value.find(row => row.codigo_barras === consulta)
-        directa = exacta ?? (presentations.value.length === 1 ? presentations.value[0] : undefined)
+        const producto = await api<Product & { presentaciones: Presentation[] }>('/api/v1/productos/' + item.id_producto)
+        const presentacion = producto.presentaciones.find(row => row.id === item.id && row.activo)
+        if (!producto.activo || !presentacion) throw new Error('La presentación ya no está activa.')
+        addLine(producto, presentacion, modoBonificacion.value)
     })
-    if (directa) addLine(directa, modoBonificacion.value)
+    await nextTick()
+    buscador.value?.focus()
 }
 
 async function buscarPorLector(codigo: string) {
-    const resultado = await api<Page<Product>>('/api/v1/productos?codigo_barras=' + encodeURIComponent(codigo))
-    if (!resultado.data[0]?.activo) {
+    if (busy.value || form.value?.estado !== 1) throw new Error('Espera a que el borrador de compra esté disponible.')
+    const [item] = await presentacionPorBarras(codigo, AbortSignal.timeout(15000))
+    if (!item) {
         error.value = 'No se encontró un producto activo para ' + codigo + '.'
         avisoSonoro('error')
         return
     }
-    await choose(resultado.data[0], codigo)
+    await choose(item)
 }
 
-function addLine(presentation: Presentation, bonus: boolean) {
-    if (!form.value || !product.value) return
-    const row = { id_presentacion: presentation.id, cantidad: '1', producto: product.value.descripcion, presentacion: presentation.nombre, afectacion: product.value.afectacion }
-    const previo = product.value.precio_compra
+function addLine(producto: Product, presentation: Presentation, bonus: boolean) {
+    if (!form.value) return
+    const row = { id_presentacion: presentation.id, cantidad: '1', producto: producto.descripcion, presentacion: presentation.nombre, afectacion: producto.afectacion }
+    const previo = producto.precio_compra
     if (bonus) {
         const existente = form.value.bonificaciones.find(item => item.id_presentacion === presentation.id)
         if (!existente) form.value.bonificaciones.push(row)
@@ -141,11 +133,8 @@ function addLine(presentation: Presentation, bonus: boolean) {
                 : '', descuento: '0.00',
         })
     }
-    product.value = undefined
-    presentations.value = []
     modoBonificacion.value = false
     dirty.value = true
-    void nextTick(() => buscador.value?.focus())
 }
 
 function numero(valor: string | undefined) {
@@ -257,17 +246,19 @@ onMounted(() => run(async () => {
 </script>
 
 <template>
-    <main class="mx-auto max-w-6xl px-5 py-10">
-        <a href="/acceso" class="text-sm font-medium text-blue-800 underline">Mi sesión</a>
-        <a href="/proveedores" class="ml-4 text-sm font-medium text-blue-800 underline">Proveedores</a>
-        <header class="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <main class="mx-auto pb-12">
+        <header class="caja-cabecera">
             <h1 class="text-3xl font-semibold">{{ historial ? "Historial de compras" : "Compras" }}</h1>
-            <a v-if="historial" class="access-button" href="/compras">Nueva compra</a><button v-else class="access-button" :disabled="busy" type="button" @click="newPurchase">Nueva compra</button>
+            <div class="acciones">
+                <Accion icono="compra" etiqueta="Proveedores" href="/proveedores" />
+                <Accion v-if="historial" icono="agregar" etiqueta="Nueva compra" texto estilo="primario" href="/compras" />
+                <Accion v-else icono="agregar" etiqueta="Nueva compra" texto estilo="primario" :disabled="busy" @click="newPurchase" />
+            </div>
         </header>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="status" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ status }}</p>
 
-        <section v-if="form" class="mt-5 space-y-5 rounded-xl border border-slate-200 bg-white p-5">
+        <section v-if="form" class="caja-panel mt-5 space-y-5">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="text-xl font-semibold">{{ form.id ? 'Compra #' + form.id : 'Nueva compra' }}</h2>
                 <p v-if="form.total != null">{{ form.estado === 2 ? 'Recibida' : 'Borrador' }} · S/ {{ form.total }}</p>
@@ -275,7 +266,7 @@ onMounted(() => run(async () => {
             <p v-if="form.costos_pendientes?.length" role="status" class="rounded-lg bg-amber-50 p-3 text-amber-900">
                 Último costo pendiente de revisión en {{ form.costos_pendientes.length }} producto(s).
             </p>
-            <fieldset :disabled="busy || form.estado !== 1" class="grid gap-4 sm:grid-cols-2" @input="dirty = true">
+            <fieldset :disabled="busy || form.estado !== 1" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" @input="dirty = true">
                 <label>Almacén<select v-model="form.id_almacen" class="access-input mt-1">
                     <option v-for="item in catalogs.almacenes" :key="item.id" :value="item.id">{{ item.nombre }}</option>
                 </select></label>
@@ -287,42 +278,32 @@ onMounted(() => run(async () => {
                     <option v-for="item in catalogs.sustentos" :key="item.id" :value="item.id">{{ item.nombre }}</option>
                 </select></label>
                 <label>Número de documento<input v-model="form.numero_documento" class="access-input mt-1" maxlength="40"></label>
-                <label class="sm:col-span-2">Observaciones<textarea v-model="form.observaciones" class="access-input mt-1" maxlength="500" rows="2"></textarea></label>
+                <label class="sm:col-span-2 xl:col-span-4">Observaciones<textarea v-model="form.observaciones" class="access-input mt-1" maxlength="500" rows="2"></textarea></label>
             </fieldset>
 
-            <button v-if="form.estado === 1" type="button" class="text-blue-800 underline" :disabled="busy" @click="newSupplier = !newSupplier">{{ newSupplier ? 'Cerrar proveedor' : 'Registrar proveedor' }}</button>
+            <Accion icono="nuevoUsuario" :etiqueta="newSupplier ? 'Cerrar formulario de proveedor' : 'Registrar proveedor'" texto v-if="form.estado === 1" :disabled="busy" @click="newSupplier = !newSupplier" />
             <form v-if="newSupplier && form.estado === 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-2" @submit.prevent="createSupplier">
                 <label>Nombre<input v-model="supplier.nombre" maxlength="255" class="access-input mt-1" required></label>
                 <label>Tipo de documento<select v-model="supplier.tipo_documento" class="access-input mt-1" @change="supplier.documento = ''">
                     <option v-for="item in catalogs.documentos" :key="item.id" :value="item.id">{{ item.nombre }}</option>
                 </select></label>
                 <label v-if="supplier.tipo_documento !== 0">Documento<input v-model="supplier.documento" maxlength="20" class="access-input mt-1" required></label>
-                <button class="access-button self-end justify-self-start" :disabled="busy">Guardar proveedor</button>
+                <Accion icono="guardar" etiqueta="Guardar proveedor" tipo="submit" texto estilo="primario" :disabled="busy" class="self-end justify-self-start" />
             </form>
 
-            <div v-if="form.estado === 1" class="space-y-3 border-t border-slate-200 pt-4">
-                <BusquedaSugerida ref="buscador" etiqueta="Buscar producto por descripción o código" :buscar="buscarProductos" :texto="item => item.descripcion" :disabled="busy"
+            <div v-if="form.estado === 1" class="grid items-end gap-3 border-t border-slate-200 pt-4 lg:grid-cols-[minmax(12rem,2fr)_auto_minmax(9rem,1fr)]">
+                <BusquedaSugerida ref="buscador" etiqueta="Buscar producto por descripción o código" :buscar="sugerirPresentaciones" :texto="textoPresentacion" :disabled="busy"
                     @seleccionar="choose" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
-                <button type="button" :aria-pressed="modoBonificacion" class="text-sm underline" @click="modoBonificacion = !modoBonificacion">{{ modoBonificacion ? 'Añadiendo solo bonificaciones' : 'Buscar producto solo para bonificar' }}</button>
+                <Accion icono="regalo" :etiqueta="modoBonificacion ? 'Añadiendo solo bonificaciones' : 'Buscar producto solo para bonificar'"
+                    texto :aria-pressed="modoBonificacion" @click="modoBonificacion = !modoBonificacion" />
                 <LectorUsb class="max-w-xs" modulo="COMPRAS" :procesar="buscarPorLector" @error="error = $event" />
-                <div v-if="product" class="rounded-lg bg-slate-100 p-3">
-                    <p class="font-medium">{{ product.descripcion }}</p>
-                    <p v-if="!presentations.length">Sin presentaciones activas.</p>
-                    <ul v-else class="space-y-2">
-                        <li v-for="item in presentations" :key="item.id" class="flex flex-wrap items-center gap-3">
-                            <span>{{ item.nombre }}</span>
-                            <button class="text-blue-800 underline" type="button" :disabled="busy" @click="addLine(item, false)">Añadir detalle</button>
-                            <button class="text-blue-800 underline" type="button" :disabled="busy" @click="addLine(item, true)">Añadir bonificación</button>
-                        </li>
-                    </ul>
-                </div>
             </div>
 
             <form class="space-y-4" @submit.prevent="save">
                 <section class="space-y-3">
                     <h3 class="font-semibold">Detalle de compra</h3>
                     <p v-if="!form.detalles.length && !soloBonificaciones.length" class="text-sm text-slate-600">Sin líneas.</p>
-                    <fieldset v-for="(row, index) in form.detalles" :key="index" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3" @input="dirty = true">
+                    <fieldset v-for="(row, index) in form.detalles" :key="index" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3 xl:grid-cols-4" @input="dirty = true">
                         <legend class="px-1 font-medium">{{ row.producto }} · {{ row.presentacion }}</legend>
                         <label>Cantidad comprada<input v-model="row.cantidad" class="access-input mt-1" inputmode="decimal" required></label>
                         <label v-if="form.detalles.findIndex(item => item.id_presentacion === row.id_presentacion) === index">
@@ -333,18 +314,18 @@ onMounted(() => run(async () => {
                         <label>Subtotal sin IGV (S/)<input :value="totalLinea(row).div(impuesto(row)).toFixed(2)" class="access-input mt-1" inputmode="decimal" @change="editarImporte(row, $event, true)"></label>
                         <label>Total de línea (S/)<input :value="totalLinea(row).toFixed(2)" class="access-input mt-1" inputmode="decimal" @change="editarImporte(row, $event, false)"></label>
                         <span class="self-end text-sm text-slate-600">{{ row.afectacion === 1 ? 'Gravado · IGV 18%' : 'Sin IGV en el cálculo' }}</span>
-                        <button v-if="form.estado === 1" type="button" class="justify-self-start underline" @click="quitarDetalle(index)">Quitar línea</button>
+                        <Accion icono="tachar" etiqueta="Quitar línea" estilo="peligro" v-if="form.estado === 1" @click="quitarDetalle(index)" class="justify-self-start" />
                     </fieldset>
-                    <fieldset v-for="row in soloBonificaciones" :key="row.id_presentacion" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3" @input="dirty = true">
+                    <fieldset v-for="row in soloBonificaciones" :key="row.id_presentacion" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3 xl:grid-cols-4" @input="dirty = true">
                         <legend class="px-1 font-medium">{{ row.producto }} · {{ row.presentacion }} · Solo bonificación</legend>
                         <label>Cantidad bonificada<input v-model="bonificacionPorPresentacion[row.id_presentacion]" class="access-input mt-1" inputmode="decimal" required></label>
-                        <button v-if="form.estado === 1" type="button" class="self-end justify-self-start underline" @click="quitarBonificacion(row.id_presentacion)">Quitar bonificación</button>
+                        <Accion icono="tachar" etiqueta="Quitar bonificación" estilo="peligro" v-if="form.estado === 1" @click="quitarBonificacion(row.id_presentacion)" class="self-end justify-self-start" />
                     </fieldset>
                 </section>
-                <p v-if="form.estado === 1" class="font-semibold">Total de compra S/ {{ totalBorrador }}</p>
-                <div v-if="form.estado === 1" class="flex flex-wrap gap-3">
-                    <button class="access-button" :disabled="busy || !form.detalles.length">Guardar borrador</button>
-                    <button v-if="form.id" type="button" class="access-button" :disabled="busy || dirty" @click="receive">Cerrar compra</button>
+                <div v-if="form.estado === 1" class="caja-resumen flex flex-wrap items-center gap-3 rounded-xl p-4">
+                    <strong class="grow text-xl tabular-nums">Total de compra S/ {{ totalBorrador }}</strong>
+                    <Accion icono="guardar" etiqueta="Guardar borrador" tipo="submit" texto estilo="primario" :disabled="busy || !form.detalles.length" />
+                    <Accion icono="verificar" etiqueta="Cerrar compra" texto estilo="primario" v-if="form.id" :disabled="busy || dirty" @click="receive" />
                 </div>
             </form>
         </section>
@@ -353,15 +334,17 @@ onMounted(() => run(async () => {
             <h2 class="text-xl font-semibold">Compras registradas</h2>
             <ul v-if="purchases?.data.length" class="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
                 <li v-for="entry in purchases.data" :key="entry.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <button type="button" class="font-medium text-blue-800 underline" :disabled="busy" @click="selectPurchase(entry.id)">Compra #{{ entry.id }} · {{ entry.proveedor || 'Sin proveedor indicado' }}</button>
+                    <Accion icono="ver" class="caja-enlace-dato" :etiqueta="'Abrir compra #' + entry.id" texto :disabled="busy" @click="selectPurchase(entry.id)">
+                        Compra #{{ entry.id }} · {{ entry.proveedor || 'Sin proveedor indicado' }}
+                    </Accion>
                     <span>{{ entry.fecha_hora.slice(0, 10) }} · {{ entry.estado === 2 ? 'Recibida' : entry.estado === 1 ? 'Borrador' : 'Anulada' }} · S/ {{ entry.total }}</span>
                 </li>
             </ul>
             <p v-else class="mt-3">{{ busy ? 'Consultando…' : 'Aún no hay compras registradas.' }}</p>
-            <nav v-if="purchases && purchases.last_page > 1" class="mt-4 flex items-center gap-3" aria-label="Páginas de compras">
-                <button type="button" class="access-button" :disabled="busy || purchases.current_page <= 1" @click="run(() => load(purchases!.current_page - 1))">Anterior</button>
+            <nav v-if="purchases && purchases.last_page > 1" class="caja-paginacion mt-4 flex items-center gap-3" aria-label="Páginas de compras">
+                <Accion icono="anterior" etiqueta="Anterior" :disabled="busy || purchases.current_page <= 1" @click="run(() => load(purchases!.current_page - 1))" />
                 <span>Página {{ purchases.current_page }} de {{ purchases.last_page }}</span>
-                <button type="button" class="access-button" :disabled="busy || purchases.current_page >= purchases.last_page" @click="run(() => load(purchases!.current_page + 1))">Siguiente</button>
+                <Accion icono="siguiente" etiqueta="Siguiente" :disabled="busy || purchases.current_page >= purchases.last_page" @click="run(() => load(purchases!.current_page + 1))" />
             </nav>
         </section>
     </main>

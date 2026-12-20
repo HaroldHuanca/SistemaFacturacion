@@ -13,10 +13,11 @@ use App\Modules\Lectores\Http\LectorController;
 use App\Modules\Productos\Http\ProductoController;
 use App\Modules\Terceros\Http\TercerosController;
 use App\Modules\Ventas\Http\CierreCajaController;
+use App\Modules\Ventas\Http\DevolucionController;
 use App\Modules\Ventas\Http\HistorialVentasController;
 use App\Modules\Ventas\Http\SeriesDisponiblesController;
-use App\Modules\Ventas\Http\VentaIndividualController;
 use App\Modules\Ventas\Http\VentaDirectaController;
+use App\Modules\Ventas\Http\VentaIndividualController;
 use App\Modules\Ventas\Http\VozCajaController;
 use Illuminate\Support\Facades\Route;
 
@@ -70,6 +71,10 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
             ->whereNumber('comprobante')->middleware('throttle:6,1');
         Route::post('/comprobantes/{comprobante}/ticket', [ComprobanteLocalController::class, 'ticket'])
             ->whereNumber('comprobante')->middleware('throttle:30,1');
+        Route::get('/comprobantes/{comprobante}/devoluciones', [DevolucionController::class, 'show'])
+            ->whereNumber('comprobante')->middleware('can:anular-venta-individual');
+        Route::post('/comprobantes/{comprobante}/devoluciones', [DevolucionController::class, 'store'])
+            ->whereNumber('comprobante')->middleware('can:anular-venta-individual');
         Route::get('/comprobantes/{comprobante}/{formato}', ComprobanteLocalController::class)
             ->whereNumber('comprobante')->whereIn('formato', ['pdf', 'xml', 'pdf-a4', 'pdf-58']);
         Route::get('/ventas-individuales', [VentaIndividualController::class, 'index']);

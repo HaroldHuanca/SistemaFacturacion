@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { confirmar } from './feedback'
 
@@ -135,12 +136,12 @@ onUnmounted(() => window.clearInterval(temporizador))
 </script>
 
 <template>
-    <main class="mx-auto max-w-5xl p-5">
+    <main class="mx-auto pb-12">
         <h1 class="text-2xl font-semibold">Lectores USB</h1>
         <section class="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-lg font-semibold">Dispositivos detectados en el servidor</h2>
-                <button type="button" class="access-button" :disabled="ocupado" @click="ejecutar(cargar)">Actualizar detección</button>
+                <Accion icono="actualizar" etiqueta="Actualizar detección" texto :disabled="ocupado" @click="ejecutar(cargar)" />
             </div>
             <p v-if="!detectados?.agente_conectado" class="text-slate-700">El adaptador Linux no está conectado. En el servidor, ejecuta php artisan lectores:adaptador.</p>
             <template v-else>
@@ -150,19 +151,18 @@ onUnmounted(() => window.clearInterval(temporizador))
                     <li v-for="item in detectados.dispositivos.filter(item => mostrarTeclados || item.clase === 'escaner')" :key="item.huella" class="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div class="min-w-0"><p class="font-medium">{{ item.nombre }} · {{ item.clase === 'escaner' ? 'Posible escáner' : 'Teclado USB' }}</p>
                             <p class="break-all text-xs text-slate-600">{{ item.ruta }}</p></div>
-                        <button v-if="(item.autorizado_linux || item.puerto_dedicado) && item.accesible && !item.lector_activo" type="button" class="access-button"
-                            :disabled="ocupado || !!prueba" @click="iniciarPrueba(item)">Probar lector</button>
+                        <Accion v-if="(item.autorizado_linux || item.puerto_dedicado) && item.accesible && !item.lector_activo"
+                            icono="lector" etiqueta="Probar lector" texto :disabled="ocupado || !!prueba" @click="iniciarPrueba(item)" />
                         <span v-else-if="(item.autorizado_linux || item.puerto_dedicado) && !item.accesible" class="text-sm">Falta permiso de Linux</span>
                         <span v-else-if="item.autorizacion === 'pendiente'" role="status">Confirma el permiso en el escritorio de Linux.</span>
                         <span v-else-if="item.autorizacion === 'sin_asistente'" role="status">El asistente local de Linux no está disponible.</span>
                         <span v-else-if="item.autorizacion === 'cancelado'" role="status">Autorización cancelada.</span>
                         <span v-else-if="item.autorizacion === 'error'" role="status">Linux no pudo autorizar el dispositivo.</span>
                         <span v-else-if="item.id_lector && item.lector_activo" class="text-sm">Vinculado</span>
-                        <button v-else-if="!item.permitido || !item.accesible || item.id_lector" type="button" class="access-button"
-                            :disabled="ocupado || !!prueba" @click="autorizar(item)">Autorizar dispositivo</button>
-                        <button v-else type="button" class="access-button" :disabled="ocupado" @click="registrar(item)">
-                            {{ item.permitido ? 'Vincular' : 'Guardar inactivo' }}
-                        </button>
+                        <Accion v-else-if="!item.permitido || !item.accesible || item.id_lector" icono="seguridad" etiqueta="Autorizar dispositivo"
+                            texto :disabled="ocupado || !!prueba" @click="autorizar(item)" />
+                        <Accion v-else icono="guardar" :etiqueta="item.permitido ? 'Vincular' : 'Guardar inactivo'"
+                            texto :disabled="ocupado" @click="registrar(item)" />
                     </li>
                 </ul>
             </template>
@@ -179,9 +179,9 @@ onUnmounted(() => window.clearInterval(temporizador))
                             :key="lector.id" :value="lector.id">{{ lector.nombre }}</option>
                     </select>
                 </label>
-                <button type="button" class="access-button justify-self-start" :disabled="ocupado" @click="activarPrueba">Activar lector</button>
+                <Accion icono="verificar" etiqueta="Activar lector" texto estilo="primario" :disabled="ocupado" @click="activarPrueba" class="justify-self-start" />
             </template>
-            <button type="button" class="justify-self-start underline" :disabled="ocupado" @click="cerrarPrueba">Cerrar prueba</button>
+            <Accion icono="cancelar" etiqueta="Cerrar prueba" :disabled="ocupado" @click="cerrarPrueba" class="justify-self-start" />
         </section>
         <h2 class="mt-6 text-lg font-semibold">Lectores vinculados</h2>
         <p v-if="error" role="alert" class="mt-3 text-red-800">{{ error }}</p>
@@ -194,12 +194,14 @@ onUnmounted(() => window.clearInterval(temporizador))
                 Atribuir a mi cuenta las ventas automáticas de este lector
             </label>
             <p v-if="!ficha.operador_asignado" class="text-sm">El lector todavía no tiene un operador asignado.</p>
-            <button class="access-button" :disabled="ocupado">Guardar lector</button>
-            <button type="button" class="ml-3 underline" @click="ficha = undefined">Cerrar</button>
+            <Accion icono="guardar" etiqueta="Guardar lector" tipo="submit" texto estilo="primario" :disabled="ocupado" />
+            <Accion icono="cancelar" etiqueta="Cerrar" @click="ficha = undefined" />
         </form>
         <ul v-if="lectores.length" class="mt-4 divide-y divide-slate-200 rounded-xl bg-white">
             <li v-for="lector in lectores" :key="lector.id" class="flex justify-between gap-3 p-4">
-                <button type="button" class="font-medium underline" @click="ficha = { ...lector }; asignarme = false">{{ lector.nombre }}</button>
+                <Accion icono="editar" :etiqueta="'Editar lector ' + lector.nombre" texto @click="ficha = { ...lector }; asignarme = false">
+                    {{ lector.nombre }}
+                </Accion>
                 <span>{{ lector.identificador }} · {{ lector.activo ? 'Activo' : 'Inactivo' }}</span>
             </li>
         </ul>

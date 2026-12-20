@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Accion from './Accion.vue'
 import VozCaja from './VozCaja.vue'
 import AvisoColaSunat from './AvisoColaSunat.vue'
-import { Boxes, ClipboardList, Menu, ScanBarcode, Package, Receipt, ShoppingBag, Store, Truck, Users, Volume2, VolumeX } from 'lucide-vue-next'
+import { Boxes, ClipboardList, ScanBarcode, Package, Receipt, ShoppingBag, Store, Truck, Users } from 'lucide-vue-next'
 import { sonidoActivo, alternarSonido } from './feedback'
 
 const abierto = ref(false)
@@ -37,15 +38,13 @@ const items = [
         </aside>
         <div class="min-w-0">
             <header class="caja-header">
-                <button class="caja-menu" type="button" :aria-expanded="abierto" aria-label="Menú" @click="abierto = !abierto"><Menu :size="22" /></button>
-                <span class="font-semibold">{{ items.find(item => item.url === ruta)?.texto }}</span>
-                <div class="ml-auto flex min-w-0 items-center gap-3">
+                <Accion class="caja-menu" icono="menu" etiqueta="Menú de módulos" :aria-expanded="abierto" @click="abierto = !abierto" />
+                <span class="caja-titulo-actual min-w-0 truncate font-semibold">{{ items.find(item => item.url === ruta)?.texto }}</span>
+                <div class="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
                     <VozCaja :administrador="administrador" />
-                    <button type="button" :aria-label="sonidoActivo ? 'Silenciar sonidos' : 'Activar sonidos'" :aria-pressed="sonidoActivo"
-                        class="rounded-lg p-2 text-slate-600 hover:bg-slate-100" @click="alternarSonido">
-                        <Volume2 v-if="sonidoActivo" :size="19" /><VolumeX v-else :size="19" />
-                    </button>
-                    <a href="/acceso" class="truncate rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">{{ usuario }}</a>
+                    <Accion :icono="sonidoActivo ? 'sonido' : 'silenciar'" :etiqueta="sonidoActivo ? 'Silenciar sonidos' : 'Activar sonidos'"
+                        :aria-pressed="sonidoActivo" @click="alternarSonido" />
+                    <Accion href="/acceso" icono="cliente" :etiqueta="'Mi sesión: ' + usuario" texto class="caja-usuario min-w-0">{{ usuario }}</Accion>
                 </div>
             </header>
             <AvisoColaSunat v-if="administrador" />

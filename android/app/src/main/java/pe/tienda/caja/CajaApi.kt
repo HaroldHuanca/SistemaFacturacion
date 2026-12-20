@@ -5,6 +5,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,7 +23,18 @@ import retrofit2.http.Query
 import retrofit2.http.Url
 import java.util.concurrent.TimeUnit
 
-class FalloApi(val estado: Int, mensaje: String) : RuntimeException(mensaje)
+class FalloApi(val estado: Int, mensaje: String, val intentos: Int = 0, val limite: Int = 0, val espera: Int = 0) :
+    RuntimeException(mensaje)
+
+private val verificadorLan = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    .callTimeout(2, TimeUnit.SECONDS).build()
+
+internal fun comprobarServidorLan(direccion: String, id: String): Boolean = runCatching {
+    val solicitud = Request.Builder().url(direccion + "api/v1/health").header("Accept", "application/json").build()
+    verificadorLan.newCall(solicitud).execute().use {
+        it.isSuccessful && it.header("X-Tienda-Caja") == id
+    }
+}.getOrDefault(false)
 
 fun direccionCaja(direccion: String): String {
     val entrada = direccion.trim()
@@ -95,23 +107,34 @@ class CajaApi(url: String) {
         val respuesta = llamada.execute()
         if (respuesta.isSuccessful) return respuesta.body()?.use { it.string() } ?: "{}"
         val error = respuesta.errorBody()?.use { it.string() }.orEmpty()
-        val mensaje = runCatching { JSONObject(error).optString("message") }.getOrNull().orEmpty()
-        throw FalloApi(respuesta.code(), mensaje.ifBlank { "El servidor respondió HTTP ${respuesta.code()}." })
+        val datos = runCatching { JSONObject(error) }.getOrNull()
+        val mensaje = datos?.optString("message").orEmpty()
+        throw FalloApi(respuesta.code(), mensaje.ifBlank { "El servidor respondió HTTP ${respuesta.code()}." },
+            datos?.optInt("intentos_sesion") ?: 0, datos?.optInt("limite_intentos") ?: 0, datos?.optInt("reintentar_en") ?: 0)
     }
 }
 
-data class Presentacion(val id: Int, val producto: String, val nombre: String, val precio: String, val fraccionable: Boolean) {
+data class Presentacion(val id: Int, val producto: String, val nombre: String, val precio: String, val fraccionable: Boolean, val codigo: String?) {
     constructor(j: JSONObject) : this(j.getInt("id"), j.getString("descripcion"), j.getString("nombre"),
-        j.getString("precio_venta"), j.getBoolean("unidad_fraccionable"))
+        j.getString("precio_venta"), j.getBoolean("unidad_fraccionable"), if (j.isNull("codigo")) null else j.getString("codigo"))
+
+    val sugerencia: String get() {
+        val importe = precio.toBigDecimal().stripTrailingZeros()
+        return "${codigo ?: "Sin código"} · $this · S/ ${importe.setScale(maxOf(2, importe.scale())).toPlainString()}"
+    }
+
     override fun toString(): String = "$producto · $nombre"
 }
 
-data class Venta(val id: Long, val texto: String, val importe: String, val seleccionable: Boolean,
-                 val anulable: Boolean, val cobrada: Boolean, val totalAnulacion: String, val lineasAnulacion: Int) {
-    constructor(j: JSONObject) : this(j.getLong("id"),
-        "${j.getString("descripcion_producto")} · ${j.getString("nombre_presentacion")}\n" +
-            "${j.getString("fecha_hora").drop(11).take(8)}   ×${j.getString("cantidad")}   S/ ${j.getString("importe")}   " +
-            if (j.optInt("anulada") == 1) "Anulada" else if (j.optInt("cobrada") == 1) "Cobrada" else "Pendiente",
-        j.getString("importe"), j.optBoolean("seleccionable"), j.optInt("anulable") == 1, j.optInt("cobrada") == 1,
-        j.optString("importe_anulacion", j.getString("importe")), j.optInt("lineas_anulacion", 1))
+data class Venta(
+    val id: Long, val producto: String, val hora: String, val cantidad: String, val importe: String,
+    val seleccionable: Boolean, val anulable: Boolean, val cobrada: Boolean, val anulada: Boolean,
+    val totalAnulacion: String, val lineasAnulacion: Int,
+) {
+    constructor(j: JSONObject) : this(
+        j.getLong("id"), "${j.getString("descripcion_producto")} · ${j.getString("nombre_presentacion")}",
+        j.getString("fecha_hora").drop(11).take(8), j.getString("cantidad"), j.getString("importe"),
+        j.optBoolean("seleccionable"), j.optInt("anulable") == 1, j.optInt("cobrada") == 1, j.optInt("anulada") == 1,
+        j.optString("importe_anulacion", j.getString("importe")), j.optInt("lineas_anulacion", 1),
+    )
 }

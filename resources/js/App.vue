@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, ref } from 'vue'
 
 const checking = ref(true)
@@ -28,18 +29,13 @@ onMounted(checkHealth)
 
 <template>
     <main class="mx-auto max-w-xl px-6 py-20">
-        <section class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <section class="caja-panel">
             <h1 class="text-2xl font-semibold tracking-tight">Sistema de facturación</h1>
             <p class="mt-4 text-slate-700" role="status">{{ message }}</p>
-            <a class="mt-4 inline-block font-medium text-blue-800 underline" href="/acceso">Acceder al sistema</a>
-            <button
-                class="mt-6 rounded-lg bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
-                type="button"
-                :disabled="checking"
-                @click="checkHealth"
-            >
-                Volver a comprobar
-            </button>
+            <div class="acciones mt-5">
+                <Accion icono="acceder" etiqueta="Acceder al sistema" texto estilo="primario" href="/acceso" />
+                <Accion icono="actualizar" etiqueta="Volver a comprobar" texto :disabled="checking" @click="checkHealth" />
+            </div>
         </section>
     </main>
 </template>

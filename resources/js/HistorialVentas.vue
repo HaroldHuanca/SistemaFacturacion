@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import ImprimirTicket from './ImprimirTicket.vue'
+import Accion from './Accion.vue'
+import ComprobanteAcciones from './ComprobanteAcciones.vue'
+import Devoluciones from './Devoluciones.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import Swal from 'sweetalert2'
 import { confirmar } from './feedback'
 
 type RespuestaBeta = { resultado: string; codigo: string | null; mensaje: string | null }
-type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; total: string; cobrado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
+type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
 const columnas = ['Venta', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal', 'Acciones']
 const estadosBeta: Record<string, { titulo: string; icono: 'success' | 'warning' | 'error' | 'info'; clase: string }> = {
     aceptado: { titulo: 'Enviado a SUNAT Beta', icono: 'success', clase: 'text-teal-800' },
@@ -154,35 +156,38 @@ onUnmounted(() => window.clearInterval(timer))
 </script>
 
 <template>
-    <main class="mx-auto max-w-6xl px-5 py-10">
+    <main class="mx-auto pb-12">
         <h1 class="text-2xl font-semibold">Historial de ventas</h1>
         <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="filtro = fecha; cargar()">
             <label>Fecha de venta (opcional)<input v-model="fecha" type="date" class="access-input mt-1"></label>
-            <button class="access-button" :disabled="ocupado">Consultar</button>
-            <button v-if="puedeCerrar" type="button" class="access-button" :disabled="ocupado" @click="cerrar">Cerrar caja</button>
+            <Accion icono="buscar" etiqueta="Consultar" tipo="submit" texto estilo="primario" :disabled="ocupado" />
+            <Accion icono="verificar" etiqueta="Cerrar caja" texto v-if="puedeCerrar" :disabled="ocupado" @click="cerrar" />
         </form>
         <div v-if="cola?.habilitada" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <span>Pendientes de reenvío {{ cola.pendientes }} · En cola {{ cola.en_cola }} · Para revisión {{ cola.revision }}</span>
-            <button type="button" class="access-button" :disabled="ocupado || cola.pendientes === 0" @click="reenviarPendientes">
-                Enviar todos los pendientes
-            </button>
+            <Accion icono="enviar" etiqueta="Enviar todos los pendientes" texto estilo="primario" :disabled="ocupado || cola.pendientes === 0" @click="reenviarPendientes" />
         </div>
         <p v-if="resultadoCierre" role="status" class="mt-3 text-teal-800">{{ resultadoCierre }}</p>
         <p v-if="error" role="alert" class="mt-3 text-red-800">{{ error }}</p>
         <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full text-left">
-                <thead class="bg-slate-100">
-                    <tr>
-                        <th v-for="label in columnas" :key="label" scope="col" class="p-3">{{ label }}</th>
+            <table class="caja-tabla-ancha caja-tabla-movil w-full text-left" role="table">
+                <thead role="rowgroup" class="bg-slate-100">
+                    <tr role="row">
+                        <th role="columnheader" v-for="label in columnas" :key="label" scope="col" class="p-3">{{ label }}</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200">
-                    <tr v-for="venta in historial?.data" :key="venta.id">
-                        <td class="p-3 font-medium">#{{ venta.id }} <span v-if="venta.id_cierre" class="text-xs text-slate-600">Cierre interno</span></td><td class="whitespace-nowrap p-3">{{ venta.fecha_hora.slice(0, 19) }}</td>
-                        <td class="p-3">{{ venta.cliente ?? 'Sin cliente identificado' }}</td><td class="p-3">{{ venta.lineas }}</td>
-                        <td class="whitespace-nowrap p-3">S/ {{ venta.total }}</td><td class="whitespace-nowrap p-3">S/ {{ venta.cobrado }}</td>
-                        <td class="p-3">{{ venta.estado }}</td>
-                        <td class="min-w-48 p-3">
+                <tbody role="rowgroup" class="divide-y divide-slate-200">
+                    <tr role="row" v-for="venta in historial?.data" :key="venta.id">
+                        <td role="cell" class="p-3 font-medium" data-etiqueta="Venta">#{{ venta.id }} <span v-if="venta.id_cierre" class="text-xs text-slate-600">Cierre interno</span></td>
+                        <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Fecha">{{ venta.fecha_hora.slice(0, 19) }}</td>
+                        <td role="cell" class="p-3" data-etiqueta="Cliente">{{ venta.cliente ?? 'Sin cliente identificado' }}</td>
+                        <td role="cell" class="p-3" data-etiqueta="Líneas">{{ venta.lineas }}</td>
+                        <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Total">S/ {{ venta.total }}</td>
+                        <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Cobrado">S/ {{ venta.cobrado }}
+                            <span v-if="Number(venta.reembolsado) > 0" class="block text-sm text-amber-900">Devuelto S/ {{ venta.reembolsado }}</span>
+                        </td>
+                        <td role="cell" class="p-3" data-etiqueta="Estado">{{ venta.estado }}</td>
+                        <td role="cell" class="min-w-48 p-3" data-etiqueta="Estado fiscal">
                             <template v-if="venta.respuesta_beta">
                                 <strong :class="estadoBeta(venta.respuesta_beta.resultado).clase">{{ estadoBeta(venta.respuesta_beta.resultado).titulo }}</strong>
                                 <p v-if="venta.respuesta_beta.codigo || venta.respuesta_beta.mensaje" class="whitespace-pre-line break-words text-sm">
@@ -191,33 +196,31 @@ onUnmounted(() => window.clearInterval(timer))
                             </template>
                             <template v-else>{{ venta.estado_fiscal }}</template>
                         </td>
-                        <td class="p-3">
-                            <button v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0" type="button"
-                                class="block underline" :disabled="ocupado" @click="cobrar(venta)">Pago recibido</button>
-                            <template v-if="venta.comprobante">
-                                <ImprimirTicket :comprobante="venta.comprobante" />
-                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-a4'" target="_blank" rel="noopener" class="mr-2 underline">PDF A4</a>
-                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/pdf-58'" target="_blank" rel="noopener" class="mr-2 underline">PDF 58 mm</a>
-                                <a :href="'/api/v1/comprobantes/' + venta.comprobante + '/xml'" class="underline">XML</a>
-                                <button v-if="venta.respuesta_beta && ['aceptado', 'observado'].includes(venta.respuesta_beta.resultado)" type="button"
-                                    class="mt-2 block underline" @click="mostrarRespuestaBeta(venta.respuesta_beta)">
-                                    Ver respuesta de Beta
-                                </button>
-                                <button v-else-if="historial?.sunat_beta && Number(venta.enviable_beta)" type="button"
-                                    class="access-button mt-2 block" :disabled="ocupado" @click="enviarBeta(venta.comprobante)">
-                                    Enviar a SUNAT Beta
-                                </button>
-                            </template>
+                        <td role="cell" class="caja-celda-ancha p-3" data-etiqueta="Acciones">
+                            <div class="caja-historial-acciones">
+                                <Accion v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0"
+                                    icono="pago" etiqueta="Pago recibido" texto :disabled="ocupado" @click="cobrar(venta)" />
+                                <template v-if="venta.comprobante">
+                                    <ComprobanteAcciones :comprobante="venta.comprobante" />
+                                    <div class="acciones">
+                                        <Devoluciones v-if="puedeCerrar" :comprobante="venta.comprobante" @registrada="cargar(historial?.current_page)" />
+                                        <Accion v-if="venta.respuesta_beta && ['aceptado', 'observado'].includes(venta.respuesta_beta.resultado)"
+                                            icono="estado" etiqueta="Ver respuesta de Beta" @click="mostrarRespuestaBeta(venta.respuesta_beta)" />
+                                        <Accion v-else-if="historial?.sunat_beta && Number(venta.enviable_beta)" icono="enviar"
+                                            etiqueta="Enviar a SUNAT Beta" :disabled="ocupado" @click="enviarBeta(venta.comprobante)" />
+                                    </div>
+                                </template>
+                            </div>
                         </td>
                     </tr>
-                    <tr v-if="!historial?.data.length"><td :colspan="columnas.length" class="p-4">{{ ocupado ? 'Consultando…' : 'No hay ventas para mostrar.' }}</td></tr>
+                    <tr role="row" v-if="!historial?.data.length"><td role="cell" :colspan="columnas.length" class="caja-celda-ancha p-4">{{ ocupado ? 'Consultando…' : 'No hay ventas para mostrar.' }}</td></tr>
                 </tbody>
             </table>
         </div>
-        <nav v-if="historial && historial.last_page > 1" class="mt-4 flex items-center gap-3" aria-label="Páginas del historial">
-            <button class="access-button" type="button" :disabled="ocupado || historial.current_page <= 1" @click="cargar(historial.current_page - 1)">Anterior</button>
+        <nav v-if="historial && historial.last_page > 1" class="caja-paginacion mt-4 flex items-center gap-3" aria-label="Páginas del historial">
+            <Accion icono="anterior" etiqueta="Anterior" :disabled="ocupado || historial.current_page <= 1" @click="cargar(historial.current_page - 1)" />
             <span>Página {{ historial.current_page }} de {{ historial.last_page }}</span>
-            <button class="access-button" type="button" :disabled="ocupado || historial.current_page >= historial.last_page" @click="cargar(historial.current_page + 1)">Siguiente</button>
+            <Accion icono="siguiente" etiqueta="Siguiente" :disabled="ocupado || historial.current_page >= historial.last_page" @click="cargar(historial.current_page + 1)" />
         </nav>
     </main>
 </template>

@@ -118,10 +118,24 @@ class ProductCatalogTest extends TestCase
         $buscar('agua 600ml')->assertOk()->assertJsonCount(2)->assertJsonPath('0.nombre', 'unitaria');
         $buscar('agua paquete 6')->assertOk()->assertJsonCount(1)
             ->assertJsonPath('0.id', $producto['presentaciones'][1]['id'])->assertJsonPath('0.unidad_fraccionable', false);
-        $buscar('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades');
-        $buscar('PILOTO-AGUA-600')->assertOk()->assertJsonCount(2);
+        $buscar('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades')
+            ->assertJsonPath('0.codigo', '2000000000053')
+            ->assertJsonPath('0.codigo_interno', 'PILOTO-AGUA-600')
+            ->assertJsonPath('0.id_producto', $producto['id']);
+        $buscar('200000000005')->assertOk()->assertJsonCount(1)->assertJsonPath('0.codigo', '2000000000053');
+        $buscar('0053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.codigo', '2000000000053');
+        $buscar('000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.codigo', '2000000000053');
+        $buscar('PILOTO-AGUA')->assertOk()->assertJsonCount(2)->assertJsonPath('0.codigo', 'PILOTO-AGUA-600');
+        $buscar('OTO-AG')->assertOk()->assertJsonCount(2)->assertJsonPath('0.codigo', 'PILOTO-AGUA-600');
+        $buscar('UA-600')->assertOk()->assertJsonCount(2)->assertJsonPath('0.codigo', 'PILOTO-AGUA-600');
+        $buscar('PILOTO-AGUA-600')->assertOk()->assertJsonCount(2)
+            ->assertJsonPath('1.precio_venta', fn ($precio) => (string) $precio === '15' || (string) $precio === '15.0000');
+        $this->getJson(self::URL.'?q=200000000005')->assertOk()->assertJsonPath('data.0.id', $producto['id']);
+        $this->getJson(self::URL.'?q=0053')->assertOk()->assertJsonPath('data.0.id', $producto['id']);
         $escanear = fn (string $codigo) => $this->getJson($url.'?'.http_build_query(['codigo_barras' => $codigo]));
         $escanear('2000000000053')->assertOk()->assertJsonCount(1)->assertJsonPath('0.nombre', 'paquete de 6 unidades');
+        $escanear('200000000005')->assertOk()->assertJsonCount(0);
+        $escanear('0053')->assertOk()->assertJsonCount(0);
         $escanear('PILOTO-AGUA-600')->assertOk()->assertJsonCount(0);
         $buscar('%')->assertOk()->assertJsonCount(0);
         DB::table('tbl_presentaciones')->where('id', $producto['presentaciones'][1]['id'])->update(['activo' => false]);
@@ -129,6 +143,24 @@ class ProductCatalogTest extends TestCase
         $escanear('2000000000053')->assertOk()->assertJsonCount(0);
         DB::table('tbl_productos')->where('id', $producto['id'])->update(['activo' => false]);
         $buscar('agua')->assertOk()->assertJsonCount(0);
+        $this->getJson($url.'?catalogo=1&q=agua')->assertOk()->assertJsonCount(2);
+        DB::table('tbl_presentaciones')->where('id_producto', $producto['id'])->delete();
+        $this->getJson($url.'?catalogo=1&q=PILOTO-AGUA')->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.id', null)->assertJsonPath('0.precio_venta', null)
+            ->assertJsonPath('0.codigo', 'PILOTO-AGUA-600');
+    }
+
+    public function test_code_search_prioritizes_exact_codes_and_endings_before_other_fragments(): void
+    {
+        $this->actingAs($this->user(User::ADMINISTRADOR));
+        $this->postJson(self::URL, $this->draft('REF-1', '05005300'))->assertCreated();
+        $this->postJson(self::URL, $this->draft('REF-2', '90000053'))->assertCreated();
+        $this->postJson(self::URL, $this->draft('REF-3', '0053'))->assertCreated();
+
+        $this->getJson(self::URL.'/presentaciones/sugerencias?q=0053')->assertOk()->assertJsonCount(3)
+            ->assertJsonPath('0.codigo', '0053')
+            ->assertJsonPath('1.codigo', '90000053')
+            ->assertJsonPath('2.codigo', '05005300');
     }
 
     public function test_cash_search_accepts_unicode_with_composed_and_decomposed_enye(): void
@@ -138,7 +170,7 @@ class ProductCatalogTest extends TestCase
         $producto['descripcion'] = 'Piña ficticia';
         $this->postJson(self::URL, $producto)->assertCreated();
 
-        foreach (["piña", "pin\u{0303}a"] as $consulta) {
+        foreach (['piña', "pin\u{0303}a"] as $consulta) {
             $query = '?'.http_build_query(['q' => $consulta]);
             $this->getJson(self::URL.'/presentaciones/sugerencias'.$query)
                 ->assertOk()->assertJsonPath('0.descripcion', 'Piña ficticia');

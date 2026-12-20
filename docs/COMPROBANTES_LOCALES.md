@@ -72,3 +72,35 @@ Para cambiar de impresora, instala primero la cola de reemplazo en CUPS y cambia
 Pulsa **Imprimir ticket** después de registrar una venta directa, al confirmar un cobro individual con boleta o desde **Historial de ventas**. El servidor lee el XML verificado, prepara texto ESC/POS de 32 columnas con tabla PC850 y lo envía como una copia en modo raw. El ticket conserva la advertencia de vista previa del piloto. Para una impresora de hojas usa el PDF A4. Si prefieres el visor PDF en Brave, Ctrl+Mayús+P abre el diálogo del sistema.
 
 La confirmación de envío indica que CUPS aceptó el trabajo. Una impresora desconectada puede imprimirlo al volver a conectarse. Consulta `lpstat -o` antes de reintentar o cambiar de cola. Para evitar dobles clics, la misma cola bloquea el mismo comprobante durante ocho segundos. La reimpresión no vuelve a cobrar ni modifica existencias.
+
+## Devoluciones y correcciones fiscales
+
+La devolución empieza en **Historial de ventas**, desde la boleta o factura original. Comercio, caja e inventario registran los hechos observados y el estado fiscal registra la respuesta de SUNAT. El XML firmado original, su serie, su correlativo y su CDR se conservan. Una devolución se fecha cuando ocurre y una nota se fecha cuando se emite.
+
+En **Acciones** hay dos botones. **Devolución total** cubre toda la operación cuando se devuelve todo lo vendido y se confirma el reembolso íntegro. **Devolución parcial** permite seleccionar productos y cantidades dentro del saldo disponible. Después de registrar la devolución, se muestra el folio de la nota y aparecen los enlaces **XML**, **Imprimir A4** e **Imprimir 58 mm**. Las notas anteriores siguen disponibles en el historial. Una venta de un solo producto puede tener varias unidades: devolver todas es una devolución total y devolver solo algunas es una devolución parcial.
+
+En **Ventas individuales**, la acción **Quitar captura** queda para corregir una fila pendiente de cobro y sin comprobante. Una fila que ya pertenece a una boleta o factura se corrige desde el historial. El folio de una captura con comprobante abre el historial filtrado.
+
+| Caso | Tratamiento previsto |
+| --- | --- |
+| Captura sin cobrar ni comprobante | Usar la anulación de ventas individuales y revertir la salida de inventario. Si hubo cobro, confirmar primero el reembolso total según el flujo vigente. |
+| Comprobante generado y todavía sin envío ni entrega | Pausar la cola para esa operación. Si sigue siendo un documento de revisión local, registrar la cancelación o regenerar los datos según corresponda, conservando el historial y el folio asignado. Si ya se considera emitido, evaluar la baja conforme al canal aplicable. |
+| Envío en curso o respuesta incierta | Registrar una devolución real si corresponde y dejar la acción tributaria pendiente hasta consultar el estado del envío. Una caída de red no confirma un rechazo. |
+| Rechazo confirmado | Conservar la respuesta y corregir o reemitir según el código y el canal. Una corrección tributaria por sí sola no repone productos ni devuelve efectivo. |
+| Devolución total posterior a una boleta o factura aceptada | Emitir nota de crédito tipo 07 con motivo 06, vinculada al comprobante original. Registrar el monto efectivamente devuelto y la condición de los bienes devueltos. |
+| Devolución de algunos productos o unidades | Emitir nota de crédito con motivo 07 por ítem. Restar las cantidades e importes ya devueltos para determinar el saldo disponible. Usar los datos fiscales de la línea original. |
+| Anulación de la operación ya documentada | Evaluar el motivo 01 cuando corresponda. Si el documento fue generado pero no otorgado, la comunicación de baja depende del estado, canal y plazo aplicables. |
+| Receptor equivocado o descripción errada | Tratar como corrección fiscal con el motivo aplicable del catálogo 09. El error en el RUC puede requerir emitir un nuevo comprobante al receptor correcto. Mantener inventario y pago si la operación comercial sigue vigente. |
+| Descuento posterior sin retorno de mercadería | Registrar el ajuste de importe y el motivo tributario. El saldo de existencias se conserva. |
+
+El operador selecciona un motivo en el formulario. Puede escribir uno distinto al elegir **Otro motivo**. También confirma el importe de efectivo entregado al registrar la devolución. Si el producto regresa en condiciones de venta, se registra la entrada de la cantidad devuelta. Si está vencido, dañado o no vuelve físicamente, no se suma al stock disponible. Una devolución posterior a un cierre se registra en el día en que ocurre, vinculada a la venta original.
+
+La migración agrega `tbl_devoluciones` para el reembolso confirmado, el pago original, el usuario y los dos comprobantes, y `tbl_devolucion_detalles` para las cantidades, importes y movimientos de reposición por línea. Reutiliza `tbl_comprobantes.id_comprobante_referencia`, `tbl_comprobante_detalles` y `tbl_series` para el documento tipo 07, su folio y sus archivos propios.
+
+### Configuración de las notas de crédito
+
+Ejecuta `php artisan migrate` sobre la base del entorno que vas a usar. En el piloto, configura una serie activa tipo `7` que empiece por `B` y otra que empiece por `F` para la misma empresa que emite los originales. Por ejemplo, usa `BC01` y `FC01` si aún no hay series de notas para el emisor. Confirma con el contador qué series corresponden antes de configurar producción. Evita activar dos series de notas con el mismo prefijo para un emisor.
+
+El flujo está disponible para un administrador cuando el original tiene aceptación registrada. En Beta se usa el resultado del envío de prueba. La nota se genera localmente y queda pendiente de envío. Cuando está configurado el certificado del emisor se genera también el XML firmado. Los PDF se generan al abrir los enlaces de impresión y el ticket de 58 mm admite la cola térmica configurada.
+
+La tabla anterior también describe casos pendientes. El siguiente corte es validar el envío de las notas y registrar su CDR por canal. Antes de producción, valida con el contador el canal de emisión, las series de las notas, los plazos aplicables y la vigencia de los cambios de 2027. [Catálogo SUNAT de notas de crédito](https://www.sunat.gob.pe/legislacion/superin/2020/anexo3-193-2020.pdf) · [Nota de crédito y comunicación de baja](https://cpe.sunat.gob.pe/tipos_de_comprobantes/nota_de_credito) · [Cambios SUNAT para 2027](https://cpe.sunat.gob.pe/cambios-para-2027)

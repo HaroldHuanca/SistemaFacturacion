@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+Los buscadores de productos de Ventas individuales, Ventas, Compras, Productos, Inventario y Android muestran el código, la descripción, la presentación y el precio. La búsqueda por teclado admite fragmentos de código, incluidos los últimos cuatro o seis dígitos y las lecturas USB o de cámara conservan la coincidencia exacta.
+
+Android incluye búsqueda de caja en la LAN, configuración manual de respaldo, visibilidad de la contraseña y cuenta atrás según los intentos de la sesión. El APK de prueba es la versión 0.1.3. Queda por verificar el descubrimiento con un teléfono físico en la red de la tienda. [Android](ANDROID_CAJA.md).
+
+La interfaz web unifica las acciones con iconos Lucide, nombres accesibles y ayuda al pasar el cursor o enfocar con el teclado. El historial y las ventas individuales muestran las filas como fichas en pantallas estrechas para tener los importes y las acciones a la vista.
+
+Historial de ventas permite registrar devoluciones totales y parciales sobre boletas y facturas aceptadas. Registra el efectivo devuelto, repone las unidades aptas para venta y genera una nota de crédito XML con impresión A4 y 58 mm. Para el piloto se requiere aplicar la migración y configurar las series de notas. Queda pendiente enviar las notas y guardar su CDR. [Devoluciones y correcciones fiscales](COMPROBANTES_LOCALES.md#devoluciones-y-correcciones-fiscales).
+
 El buscador de caja admite la ñ. Los administradores pueden anular capturas pendientes y devolver el importe completo de cobros individuales o conjuntos antes del cierre. [Ventas individuales](VENTAS_INDIVIDUALES.md).
 
 **Validación en desarrollo.** Se aplicó la migración de ventas directas a la base local. En MariaDB aislada se probaron por HTTP dos lectores simulados, el registro manual y la señal que evita duplicar el tono de error. Piper generó los audios de precio, cantidad y dos voces en una caché temporal. Pasaron 26 pruebas de Laravel, cuatro pruebas de Python y la compilación web. Quedan pendientes la medición desde el escaneo físico y la comparación del volumen en la PC de caja.

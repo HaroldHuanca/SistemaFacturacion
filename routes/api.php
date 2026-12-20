@@ -14,6 +14,7 @@ Route::get('/v1/health', function () {
     }
 
     return response()->json(['status' => 'ok'])
+        ->header('X-Tienda-Caja', config('caja.instalacion'))
         ->header('Cache-Control', 'no-store');
 });
 

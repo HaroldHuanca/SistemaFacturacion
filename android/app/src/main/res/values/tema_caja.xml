@@ -1,0 +1,12 @@
+<resources>
+    <style name="TemaCaja" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#0D685F</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#EDF3F6</item>
+        <item name="android:statusBarColor">#EDF3F6</item>
+        <item name="android:navigationBarColor">#EDF3F6</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

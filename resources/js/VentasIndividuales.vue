@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import ImprimirTicket from './ImprimirTicket.vue'
+import Accion from './Accion.vue'
+import ComprobanteAcciones from './ComprobanteAcciones.vue'
 import BusquedaSugerida from './BusquedaSugerida.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
+import { sugerirPresentaciones, textoPresentacion, type PresentacionSugerida } from './sugerencias'
 
-type Presentacion = { id: number; descripcion: string; nombre: string; precio_venta: string; unidad_fraccionable: boolean }
-type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean; afectacion: number; id_cobro: number | null }
+type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean; afectacion: number; id_cobro: number | null; folio: string | null }
 type Page<T> = { aviso_usb: number | null; audio_aviso_usb: boolean; data: T[]; current_page: number; last_page: number; total: number }
 type Group = { ventas: number[]; solicitud_id: string }
 type Pending = { lectura_usb?: number; presentacion: number; cantidad: string; solicita_comprobante: boolean | null; solicitud_id: string }
@@ -31,7 +32,7 @@ const reason = ref('')
 const refunded = ref(false)
 
 const buscador = ref<{ focus: () => void }>()
-const presentacion = ref<Presentacion>()
+const presentacion = ref<PresentacionSugerida>()
 const campoCantidad = ref<HTMLInputElement>()
 const quantity = ref('1')
 const receipt = ref<'pendiente' | 'si' | 'no'>('pendiente')
@@ -91,14 +92,7 @@ async function run(action: () => Promise<void>) {
     }
 }
 
-async function sugerirPresentaciones(consulta: string, signal: AbortSignal) {
-    const respuesta = await fetch('/api/v1/productos/presentaciones/sugerencias?' + new URLSearchParams({ q: consulta }),
-        { signal, headers: { Accept: 'application/json' } })
-    if (!respuesta.ok) throw new Error('No se pudo consultar el catálogo.')
-    return await respuesta.json() as Presentacion[]
-}
-
-async function elegirPresentacion(item: Presentacion) {
+async function elegirPresentacion(item: PresentacionSugerida) {
     presentacion.value = item
     quantity.value = item.unidad_fraccionable ? '' : '1'
     receipt.value = 'pendiente'
@@ -269,28 +263,27 @@ onUnmounted(() => window.clearInterval(timer))
 </script>
 
 <template>
-    <main class="mx-auto max-w-6xl px-5 pt-6 pb-28">
+    <main class="mx-auto pb-32">
         <h1 class="mt-3 text-3xl font-semibold">Ventas individuales</h1>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
-        <p v-if="message" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ message }}
-            <ImprimirTicket v-if="comprobanteCobro" :comprobante="comprobanteCobro" />
-            <a v-if="comprobanteCobro" :href="'/api/v1/comprobantes/' + comprobanteCobro + '/pdf-58'"
-                target="_blank" rel="noopener" class="ml-2 underline">Ver boleta</a>
-        </p>
+        <div v-if="message" role="status" class="caja-resumen mt-4 flex flex-wrap items-center gap-3 rounded-xl p-3">
+            <span>{{ message }}</span>
+            <ComprobanteAcciones v-if="comprobanteCobro" :comprobante="comprobanteCobro" solo-ticket />
+        </div>
         <p v-if="warning" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">{{ warning }}</p>
 
-        <BusquedaSugerida ref="buscador" class="mt-3 max-w-xl" etiqueta="Buscar producto por nombre o código"
-            :buscar="sugerirPresentaciones" :texto="item => item.descripcion + ' · ' + item.nombre" :disabled="busy || !!pending"
+        <BusquedaSugerida ref="buscador" class="caja-buscador mt-4" etiqueta="Buscar producto por nombre o código"
+            :buscar="sugerirPresentaciones" :texto="textoPresentacion" :disabled="busy || !!pending"
             @seleccionar="elegirPresentacion" @sin-resultados="productoNoEncontrado" @error="error = $event" />
         <section v-if="pending" class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
             <h2 class="text-xl font-semibold">Confirmación pendiente</h2>
             <p class="my-3">Reintenta la misma solicitud para confirmar el resultado antes de registrar otra venta en esta pestaña.</p>
-            <button class="access-button" type="button" :disabled="busy" @click="submit()">Reintentar solicitud</button>
+            <Accion icono="reintentar" etiqueta="Reintentar solicitud" texto :disabled="busy" @click="submit()" />
         </section>
 
         <section v-else-if="presentacion" class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex items-center justify-between"><h2 class="font-semibold">Completar venta</h2>
-                <button type="button" class="underline" @click="presentacion = undefined; buscador?.focus()">Cerrar</button></div>
+                <Accion icono="cancelar" etiqueta="Cerrar" @click="presentacion = undefined; buscador?.focus()" /></div>
             <form class="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2" @submit.prevent="submit()">
                 <h3 class="font-semibold sm:col-span-2">{{ presentacion.descripcion }} · {{ presentacion.nombre }} · S/ {{ presentacion.precio_venta }}</h3>
                 <label>Cantidad<input ref="campoCantidad" v-model="quantity" class="access-input mt-1" inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,3})?" required></label>
@@ -299,7 +292,7 @@ onUnmounted(() => window.clearInterval(timer))
                         <option value="pendiente">Por confirmar</option><option value="si">Sí</option><option value="no">No</option>
                     </select>
                 </label>
-                <button class="access-button justify-self-start" :disabled="busy">Registrar venta</button>
+                <Accion icono="verificar" etiqueta="Registrar venta" tipo="submit" texto estilo="primario" :disabled="busy" class="justify-self-start" />
             </form>
         </section>
 
@@ -308,7 +301,7 @@ onUnmounted(() => window.clearInterval(timer))
                 <h2 class="text-xl font-semibold">{{ appliedDate ? 'Ventas del ' + appliedDate : 'Ventas de hoy' }}</h2>
                 <form class="flex flex-wrap items-end gap-3" @submit.prevent="run(async () => { if (appliedDate !== date) marks = {}; appliedDate = date; await refreshSales() })">
                     <label>Fecha (opcional)<input v-model="date" class="access-input mt-1" type="date"></label>
-                    <button class="access-button" :disabled="busy">Actualizar</button>
+                    <Accion icono="actualizar" etiqueta="Actualizar" tipo="submit" :disabled="busy" />
                 </form>
             </div>
             <form v-if="voiding" class="mt-4 space-y-3 rounded-xl border border-slate-300 bg-white p-5" @submit.prevent="voidSale">
@@ -326,41 +319,42 @@ onUnmounted(() => window.clearInterval(timer))
                 </label>
                 <label v-if="voiding.cobrada" class="flex items-center gap-2"><input v-model="refunded" type="checkbox" required> Confirmo que devolví los S/ {{ voiding.importe_anulacion }} en efectivo.</label>
                 <div class="flex gap-3">
-                    <button class="access-button" :disabled="busy || !motivoSeleccionado || (!!voiding.cobrada && !refunded)">Anular venta</button>
-                    <button type="button" class="underline" :disabled="busy" @click="voiding = undefined">Cerrar</button>
+                    <Accion icono="tachar" etiqueta="Anular venta" tipo="submit" texto estilo="peligro" :disabled="busy || !motivoSeleccionado || (!!voiding.cobrada && !refunded)" />
+                    <Accion icono="cancelar" etiqueta="Cerrar" :disabled="busy" @click="voiding = undefined" />
                 </div>
             </form>
             <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-                <table class="w-full text-left">
-                    <thead class="bg-slate-200"><tr><th class="p-3"><span class="sr-only">Seleccionar</span></th><th class="p-3">Hora</th><th class="p-3">Producto</th><th class="p-3">Cantidad</th><th class="p-3">Importe</th><th class="p-3">Estado</th><th class="p-3">Acción</th></tr></thead>
-                    <tbody class="divide-y divide-slate-200">
-                        <tr v-for="sale in sales?.data" :key="sale.id" :class="{ 'cursor-pointer hover:bg-teal-50': selectable(sale), 'bg-teal-100': marks[sale.id] !== undefined }" @click="toggle(sale)">
-                            <td class="p-3"><input v-if="selectable(sale) || marks[sale.id] !== undefined" type="checkbox" :checked="marks[sale.id] !== undefined" :disabled="!selectable(sale)" :aria-label="'Seleccionar venta ' + sale.id" @click.stop @change="toggle(sale)"></td>
-                            <td class="p-3">{{ sale.fecha_hora.slice(11, 19) }}</td>
-                            <td class="p-3">{{ sale.descripcion_producto }} · {{ sale.nombre_presentacion }}
+                <table class="caja-tabla-lista caja-tabla-movil w-full text-left" role="table">
+                    <thead role="rowgroup" class="bg-slate-200"><tr role="row"><th role="columnheader" class="p-3"><span class="sr-only">Seleccionar</span></th><th role="columnheader" class="p-3">Hora</th><th role="columnheader" class="p-3">Producto</th><th role="columnheader" class="p-3">Cantidad</th><th role="columnheader" class="p-3">Importe</th><th role="columnheader" class="p-3">Estado</th><th role="columnheader" class="p-3">Acción</th></tr></thead>
+                    <tbody role="rowgroup" class="divide-y divide-slate-200">
+                        <tr role="row" v-for="sale in sales?.data" :key="sale.id" :class="{ 'cursor-pointer hover:bg-teal-50': selectable(sale), 'bg-teal-100': marks[sale.id] !== undefined }" @click="toggle(sale)">
+                            <td role="cell" class="p-3" data-etiqueta="Seleccionar"><input v-if="selectable(sale) || marks[sale.id] !== undefined" type="checkbox" :checked="marks[sale.id] !== undefined" :disabled="!selectable(sale)" :aria-label="'Seleccionar venta ' + sale.id" @click.stop @change="toggle(sale)"></td>
+                            <td role="cell" class="p-3" data-etiqueta="Hora">{{ sale.fecha_hora.slice(11, 19) }}</td>
+                            <td role="cell" class="caja-celda-ancha p-3" data-etiqueta="Producto"><strong class="font-semibold">{{ sale.descripcion_producto }}</strong> · {{ sale.nombre_presentacion }}
                                 <span v-if="Number(sale.afectacion) === 4" class="block text-xs text-amber-900">Afectación por revisar<span v-if="sale.id_cobro"> · Cobro #{{ sale.id_cobro }}</span></span>
                             </td>
-                            <td class="p-3">{{ sale.cantidad }}</td><td class="p-3">S/ {{ sale.importe }}</td>
-                            <td class="p-3"><span class="whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold" :class="sale.anulada || sale.estado === 2 ? 'bg-slate-100 text-slate-700' : sale.cobrada ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ sale.anulada || sale.estado === 2 ? 'Anulada' : sale.cobrada ? 'Cobrada' : 'Pendiente' }}</span></td>
-                            <td class="p-3">
-                                <button v-if="canVoid && sale.anulable" type="button" class="text-red-800 underline" :disabled="busy" @click.stop="beginVoid(sale)">Anular</button>
+                            <td role="cell" class="p-3" data-etiqueta="Cantidad">{{ sale.cantidad }}</td><td role="cell" class="p-3 font-semibold" data-etiqueta="Importe">S/ {{ sale.importe }}</td>
+                            <td role="cell" class="p-3" data-etiqueta="Estado"><span class="whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold" :class="sale.anulada || sale.estado === 2 ? 'bg-slate-100 text-slate-700' : sale.cobrada ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ sale.anulada || sale.estado === 2 ? 'Anulada' : sale.cobrada ? 'Cobrada' : 'Pendiente' }}</span></td>
+                            <td role="cell" class="p-3" data-etiqueta="Acción">
+                                <Accion icono="tachar" etiqueta="Quitar captura" estilo="peligro" v-if="canVoid && sale.anulable && !sale.cobrada" :disabled="busy" @click.stop="beginVoid(sale)" />
+                                <Accion icono="historial" :etiqueta="'Ver comprobante ' + sale.folio + ' en el historial'" texto v-else-if="sale.folio" href="/ventas/historial" @click.stop>{{ sale.folio }}</Accion>
                                 <span v-else-if="selectable(sale)" class="text-xs text-slate-600">Seleccionar para cobrar</span>
                             </td>
                         </tr>
-                        <tr v-if="!sales?.data.length"><td colspan="7" class="p-4">{{ busy ? 'Consultando…' : 'Sin ventas para mostrar.' }}</td></tr>
+                        <tr role="row" v-if="!sales?.data.length"><td role="cell" colspan="7" class="caja-celda-ancha p-4">{{ busy ? 'Consultando…' : 'Sin ventas para mostrar.' }}</td></tr>
                     </tbody>
                 </table>
             </div>
-            <nav v-if="sales && sales.last_page > 1" class="mt-4 flex items-center gap-3" aria-label="Páginas de ventas">
-                <button class="access-button" :disabled="busy || sales.current_page <= 1" @click="run(() => refreshSales(sales!.current_page - 1))">Anterior</button>
+            <nav v-if="sales && sales.last_page > 1" class="caja-paginacion mt-4 flex items-center gap-3" aria-label="Páginas de ventas">
+                <Accion icono="anterior" etiqueta="Anterior" :disabled="busy || sales.current_page <= 1" @click="run(() => refreshSales(sales!.current_page - 1))" />
                 <span>Página {{ sales.current_page }} de {{ sales.last_page }}</span>
-                <button class="access-button" :disabled="busy || sales.current_page >= sales.last_page" @click="run(() => refreshSales(sales!.current_page + 1))">Siguiente</button>
+                <Accion icono="siguiente" etiqueta="Siguiente" :disabled="busy || sales.current_page >= sales.last_page" @click="run(() => refreshSales(sales!.current_page + 1))" />
             </nav>
         </section>
         <div v-if="selectedCount || group" class="caja-bar z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-300 bg-teal-50 p-4 shadow-sm">
-            <strong v-if="!group">{{ selectedCount }} seleccionadas · S/ {{ selectedTotal }}</strong>
+            <strong v-if="!group" class="text-lg tabular-nums">{{ selectedCount }} seleccionadas · S/ {{ selectedTotal }}</strong>
             <span v-else>Hay un cobro pendiente de confirmación.</span>
-            <button type="button" class="access-button" :disabled="busy" @click="collectSelection">{{ group ? 'Reintentar cobro' : 'Pago recibido' }}</button>
+            <Accion icono="pago" :etiqueta="group ? 'Reintentar cobro' : 'Pago recibido'" texto estilo="primario" :disabled="busy" @click="collectSelection" />
         </div>
     </main>
 </template>

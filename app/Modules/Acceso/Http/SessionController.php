@@ -24,12 +24,33 @@ class SessionController
         $user = $authenticate->handle($data['nombre_usuario'], $data['password']);
 
         if (! $user) {
-            return response()->json(['message' => 'No se pudo iniciar sesión con esas credenciales.'], 401);
+            $sesion = $request->session();
+            $ahora = now()->getTimestamp();
+            $ventana = $ahora + (int) config('access.lock_minutes') * 60;
+            $limite = (int) config('access.max_attempts');
+            $nombre = mb_strtolower($data['nombre_usuario']);
+            $previo = $sesion->get('intentos_acceso');
+            if (($previo['nombre'] ?? null) !== $nombre || $previo['vence'] <= $ahora) {
+                $previo = ['nombre' => $nombre, 'cantidad' => 0, 'vence' => $ventana];
+            }
+            if ($previo['cantidad'] < $limite) {
+                $previo['cantidad']++;
+                $previo['vence'] = $ventana;
+            }
+            $sesion->put('intentos_acceso', $previo);
+
+            return response()->json([
+                'message' => 'No se pudo iniciar sesión con esas credenciales.',
+                'intentos_sesion' => $previo['cantidad'],
+                'limite_intentos' => $limite,
+                'reintentar_en' => $previo['cantidad'] === $limite ? $previo['vence'] - $ahora : 0,
+            ], 401);
         }
 
         $guard = Auth::guard('web');
         $guard->login($user);
         $request->session()->regenerate(true);
+        $request->session()->forget('intentos_acceso');
         $request->session()->put('password_hash_web', $guard->hashPasswordForCookie($user->getAuthPassword()));
 
         return response()->json([

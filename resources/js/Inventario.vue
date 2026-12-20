@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, ref } from 'vue'
 import { avisoSonoro } from './feedback'
 import BusquedaSugerida from './BusquedaSugerida.vue'
-import { sugerencias } from './sugerencias'
+import { sugerirCatalogo, textoPresentacion, type FichaSugerida } from './sugerencias'
 
 type Stock = { id: number; descripcion: string; unidad: string; cantidad: string | null; stock_minimo: string | null }
+type ProductoStock = Pick<Stock, 'id' | 'descripcion' | 'unidad'>
 type Movement = { id: number; tipo: string; nombre_usuario: string; cantidad: string; stock_anterior: string; stock_posterior: string; motivo: string; fecha_hora: string }
 type Page<T> = { data: T[]; current_page: number; last_page: number }
 type Detail = { cantidad: string; ultimo_movimiento: number; movimientos: Page<Movement> }
@@ -14,7 +16,7 @@ const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?
 const warehouse = ref<{ id: number; nombre: string }>()
 const stocks = ref<Page<Stock>>()
 const detail = ref<Detail>()
-const selected = ref<Stock>()
+const selected = ref<ProductoStock>()
 const applied = ref('')
 const quantity = ref('')
 const reason = ref('')
@@ -55,7 +57,7 @@ async function load(page = 1) {
     stocks.value = response.existencias
 }
 
-async function open(row: Stock, page = 1, resetForm = true) {
+async function open(row: ProductoStock, page = 1, resetForm = true) {
     const result = await request<Detail>('/' + row.id + '?almacen=' + warehouse.value?.id + '&page=' + page)
     selected.value = row
     detail.value = result
@@ -63,6 +65,10 @@ async function open(row: Stock, page = 1, resetForm = true) {
         quantity.value = result.cantidad
         reason.value = ''
     }
+}
+
+function elegirProducto(item: FichaSugerida) {
+    return run(() => open({ id: item.id_producto, descripcion: item.descripcion, unidad: item.unidad }))
 }
 
 function save() {
@@ -81,14 +87,13 @@ onMounted(() => run(() => load()))
 </script>
 
 <template>
-    <main class="mx-auto max-w-6xl px-5 py-10">
-        <a href="/productos" class="text-sm font-medium text-blue-800 underline">Productos</a>
-        <h1 class="mt-3 text-3xl font-semibold">Inventario</h1>
+    <main class="mx-auto pb-12">
+        <header class="caja-cabecera"><h1>Inventario</h1><Accion icono="producto" etiqueta="Productos" href="/productos" /></header>
         <p v-if="warehouse" class="mt-1 text-slate-700">{{ warehouse.nombre }}</p>
-        <BusquedaSugerida class="mt-5 max-w-lg" etiqueta="Buscar producto por descripción o código"
-            :buscar="(q, signal) => sugerencias<Stock>('/api/v1/inventario', q, signal)"
-            :texto="item => item.descripcion" :disabled="busy || !warehouse"
-            @seleccionar="item => run(() => open(item))" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
+        <BusquedaSugerida class="caja-buscador mt-5" etiqueta="Buscar producto por descripción o código"
+            :buscar="sugerirCatalogo"
+            :texto="textoPresentacion" :disabled="busy || !warehouse"
+            @seleccionar="elegirProducto" @sin-resultados="error = 'Producto no encontrado.'; avisoSonoro('error')" @error="error = $event" />
 
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="status" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ status }}</p>
@@ -96,12 +101,12 @@ onMounted(() => run(() => load()))
         <section v-if="selected && detail" class="mt-5 space-y-4 rounded-xl border border-slate-200 bg-white p-5">
             <div class="flex items-start justify-between gap-4">
                 <div><h2 class="text-xl font-semibold">{{ selected.descripcion }}</h2><p>Saldo actual {{ detail.cantidad }} · {{ selected.unidad }}</p></div>
-                <button type="button" class="underline" :disabled="busy" @click="selected = undefined">Cerrar</button>
+                <Accion icono="cancelar" etiqueta="Cerrar" :disabled="busy" @click="selected = undefined" />
             </div>
             <form v-if="admin" class="flex flex-wrap items-end gap-3" @submit.prevent="save">
                 <label>Nuevo saldo<input v-model="quantity" class="access-input mt-1" inputmode="decimal" pattern="-?[0-9]{1,6}(\.[0-9]{1,3})?" required></label>
                 <label class="grow">Motivo<input v-model="reason" class="access-input mt-1" maxlength="255" required></label>
-                <button class="access-button" :disabled="busy">Registrar ajuste</button>
+                <Accion icono="guardar" etiqueta="Registrar ajuste" tipo="submit" texto estilo="primario" :disabled="busy" />
             </form>
             <h3 class="font-semibold">Movimientos</h3>
             <p v-if="!detail.movimientos.data.length">Este producto aún no tiene movimientos.</p>
@@ -113,17 +118,17 @@ onMounted(() => run(() => load()))
                 </li>
             </ul>
             <nav v-if="detail.movimientos.last_page > 1" class="flex gap-3" aria-label="Páginas de movimientos">
-                <button class="access-button" :disabled="busy || detail.movimientos.current_page <= 1" @click="run(() => open(selected!, detail!.movimientos.current_page - 1, false))">Anterior</button>
-                <button class="access-button" :disabled="busy || detail.movimientos.current_page >= detail.movimientos.last_page" @click="run(() => open(selected!, detail!.movimientos.current_page + 1, false))">Siguiente</button>
+                <Accion icono="anterior" etiqueta="Anterior" :disabled="busy || detail.movimientos.current_page <= 1" @click="run(() => open(selected!, detail!.movimientos.current_page - 1, false))" />
+                <Accion icono="siguiente" etiqueta="Siguiente" :disabled="busy || detail.movimientos.current_page >= detail.movimientos.last_page" @click="run(() => open(selected!, detail!.movimientos.current_page + 1, false))" />
             </nav>
         </section>
 
         <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full text-left">
+            <table class="caja-tabla-lista w-full text-left">
                 <thead class="bg-slate-200"><tr><th class="p-3">Producto</th><th class="p-3">Cantidad</th><th class="p-3">Mínimo</th><th class="p-3">Estado</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                     <tr v-for="row in stocks?.data" :key="row.id">
-                        <td class="p-3"><button class="text-left font-medium text-blue-800 underline" :disabled="busy" @click="run(() => open(row))">{{ row.descripcion }}</button></td>
+                        <td class="p-3"><Accion icono="ver" class="caja-enlace-dato" :etiqueta="'Ver existencias de ' + row.descripcion" texto :disabled="busy" @click="run(() => open(row))">{{ row.descripcion }}</Accion></td>
                         <td class="p-3">{{ row.cantidad ?? '0.000' }} · {{ row.unidad }}</td><td class="p-3">{{ row.stock_minimo ?? '0.000' }}</td>
                         <td class="p-3">
                             <span v-if="row.cantidad === null">Sin saldo inicial</span>
@@ -135,10 +140,10 @@ onMounted(() => run(() => load()))
                 </tbody>
             </table>
         </div>
-        <nav v-if="stocks && stocks.last_page > 1" class="mt-4 flex items-center gap-3" aria-label="Páginas de inventario">
-            <button class="access-button" :disabled="busy || stocks.current_page <= 1" @click="run(() => load(stocks!.current_page - 1))">Anterior</button>
+        <nav v-if="stocks && stocks.last_page > 1" class="caja-paginacion mt-4 flex items-center gap-3" aria-label="Páginas de inventario">
+            <Accion icono="anterior" etiqueta="Anterior" :disabled="busy || stocks.current_page <= 1" @click="run(() => load(stocks!.current_page - 1))" />
             <span>Página {{ stocks.current_page }} de {{ stocks.last_page }}</span>
-            <button class="access-button" :disabled="busy || stocks.current_page >= stocks.last_page" @click="run(() => load(stocks!.current_page + 1))">Siguiente</button>
+            <Accion icono="siguiente" etiqueta="Siguiente" :disabled="busy || stocks.current_page >= stocks.last_page" @click="run(() => load(stocks!.current_page + 1))" />
         </nav>
     </main>
 </template>

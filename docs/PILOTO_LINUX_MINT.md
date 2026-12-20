@@ -250,7 +250,7 @@ curl -fL "$voz_url.onnx.json" -o .venv/voz/piper/es_AR-daniela-high.onnx.json &&
 
 Reinicia con `php artisan tienda:iniciar`. En el encabezado, abre **Voz de caja**, escucha la muestra y aplica la voz. Registra una venta individual para confirmar el anuncio del precio. Los archivos de modelos y caché quedan en la PC. [Ficha y licencia del modelo Daniela](https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD)
 
-Para probar desde un teléfono, compila e instala el APK siguiendo la [referencia de Android](ANDROID_CAJA.md). Inicia la tienda con `php artisan tienda:iniciar --host=0.0.0.0` solo en una LAN de pruebas confiable. En el teléfono guarda la IP del servidor con el puerto, inicia sesión y comprueba que escanear un código actualiza la misma caja web.
+Para probar desde un teléfono, compila e instala el APK siguiendo la [referencia de Android](ANDROID_CAJA.md). Inicia la tienda con `php artisan tienda:iniciar --host=0.0.0.0` solo en una LAN de pruebas confiable. Activa Avahi según la guía de Android. En el teléfono toca **Buscar servidor**, elige **Caja principal**, inicia sesión y comprueba que escanear un código actualiza la misma caja web.
 
 ## 8. Respaldar o trasladar un piloto existente
 

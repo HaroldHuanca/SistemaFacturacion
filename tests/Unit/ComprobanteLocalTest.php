@@ -63,6 +63,26 @@ class ComprobanteLocalTest extends TestCase
         $this->assertStringContainsString('/MediaBox [0.000 0.000 164.409 ', $impresion->generar($xml, '58'));
     }
 
+    public function test_credit_notes_preserve_the_origin_and_render_a_ticket_pdf(): void
+    {
+        $archivos = new ArchivosComprobante;
+        $impresion = new ImprimirComprobanteLocal($archivos);
+
+        foreach ([['B001-1', 'BC01', '03', '06'], ['F001-1', 'FC01', '01', '07']] as [$folio, $serie, $tipo, $motivo]) {
+            $xml = $archivos->xml($this->documento(7, $serie) + [
+                'tipo_original' => $tipo, 'folio_original' => $folio, 'codigo_motivo' => $motivo,
+                'motivo' => 'Devolución de prueba',
+            ], $this->detalles());
+            [$doc, $lineas] = $impresion->leer($xml);
+            $this->assertSame(7, $doc['tipo']);
+            $this->assertSame($folio, $doc['folio_original']);
+            $this->assertSame('7.50', $doc['total']);
+            $this->assertStringContainsString('<cbc:ResponseCode>'.$motivo.'</cbc:ResponseCode>', $xml);
+            $this->assertCount(3, $lineas);
+            $this->assertStringStartsWith('%PDF-', $impresion->generar($xml, '58'));
+        }
+    }
+
     public function test_signs_with_an_isolated_pkcs12_and_verifies_integrity(): void
     {
         $antes = storage_path();

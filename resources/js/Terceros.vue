@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Accion from './Accion.vue'
 import { onMounted, ref } from 'vue'
 import BusquedaSugerida from './BusquedaSugerida.vue'
 import { avisoSonoro } from './feedback'
@@ -94,12 +95,13 @@ onMounted(() => run(async () => {
 </script>
 
 <template>
-    <main class="mx-auto max-w-5xl px-5 py-10">
-        <a class="text-sm font-medium text-blue-800 underline" href="/acceso">Mi sesión</a>
-        <a v-if="!clientes" class="ml-4 text-sm font-medium text-blue-800 underline" href="/compras">Compras</a>
-        <header class="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <main class="mx-auto pb-12">
+        <header class="caja-cabecera">
             <h1 class="text-3xl font-semibold">{{ titulo }}</h1>
-            <button class="access-button" type="button" :disabled="ocupado || !tipos.length" @click="abrir()">Nuevo {{ unidad }}</button>
+            <div class="acciones">
+                <Accion v-if="!clientes" icono="compra" etiqueta="Compras" href="/compras" />
+                <Accion icono="agregar" :etiqueta="'Nuevo ' + unidad" texto estilo="primario" :disabled="ocupado || !tipos.length" @click="abrir()" />
+            </div>
         </header>
 
         <div class="mt-5 flex flex-wrap items-end gap-3">
@@ -112,7 +114,7 @@ onMounted(() => run(async () => {
                     <option value="activos">Activos</option><option value="inactivos">Inactivos</option><option value="todos">Todos</option>
                 </select>
             </label>
-            <button v-if="filtro" class="mt-2 underline" type="button" @click="filtro = ''; run(() => cargar())">Ver todos</button>
+            <Accion icono="buscar" etiqueta="Ver todos" texto v-if="filtro" @click="filtro = ''; run(() => cargar())" />
         </div>
         <p v-if="error" role="alert" class="mt-4 rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="estado" role="status" class="mt-4 rounded-lg bg-green-50 p-3 text-green-900">{{ estado }}</p>
@@ -120,7 +122,7 @@ onMounted(() => run(async () => {
         <form v-if="ficha" class="mt-5 rounded-xl border border-slate-200 bg-white p-5" @submit.prevent="guardar">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="text-xl font-semibold">{{ ficha.id ? 'Editar ' + unidad : 'Nuevo ' + unidad }}</h2>
-                <button type="button" class="underline" :disabled="ocupado" @click="ficha = undefined">Cerrar</button>
+                <Accion icono="cancelar" etiqueta="Cerrar" :disabled="ocupado" @click="ficha = undefined" />
             </div>
             <fieldset class="mt-4 grid gap-3 sm:grid-cols-2" :disabled="ocupado">
                 <label class="sm:col-span-2">Nombre o razón social<input v-model="ficha.nombre" class="access-input mt-1" maxlength="255" required></label>
@@ -131,17 +133,17 @@ onMounted(() => run(async () => {
                 <label>Teléfono (opcional)<input v-model="ficha.telefono" type="tel" class="access-input mt-1" maxlength="30"></label>
                 <label>Dirección (opcional)<input v-model="ficha.direccion" class="access-input mt-1" maxlength="255"></label>
                 <label v-if="ficha.id" class="flex items-center gap-2"><input v-model="ficha.activo" type="checkbox"> Registro activo</label>
-                <button class="access-button justify-self-start">Guardar</button>
+                <Accion icono="guardar" etiqueta="Guardar" tipo="submit" texto estilo="primario" class="justify-self-start" />
             </fieldset>
         </form>
 
         <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table class="w-full text-left">
+            <table class="caja-tabla-lista w-full text-left">
                 <thead class="bg-slate-200"><tr><th scope="col" class="p-3">Nombre</th><th scope="col" class="p-3">Documento</th><th v-if="editar" scope="col" class="p-3">Estado</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                     <tr v-for="fila in resultados?.data" :key="fila.id">
                         <td class="p-3">
-                            <button v-if="editar" type="button" class="text-left font-medium text-blue-800 underline" :disabled="ocupado" @click="abrir(fila)">{{ fila.nombre }}</button>
+                            <Accion v-if="editar" icono="editar" :etiqueta="'Editar: ' + fila.nombre" texto :disabled="ocupado" @click="abrir(fila)">{{ fila.nombre }}</Accion>
                             <span v-else>{{ fila.nombre }}</span>
                         </td>
                         <td class="p-3">{{ fila.documento ?? 'Sin documento' }}</td>
@@ -151,10 +153,10 @@ onMounted(() => run(async () => {
                 </tbody>
             </table>
         </div>
-        <nav v-if="resultados && resultados.last_page > 1" aria-label="Páginas del catálogo" class="mt-4 flex items-center gap-4">
-            <button class="access-button" type="button" :disabled="ocupado || resultados.current_page === 1" @click="run(() => cargar(resultados!.current_page - 1))">Anterior</button>
+        <nav v-if="resultados && resultados.last_page > 1" aria-label="Páginas del catálogo" class="caja-paginacion mt-4 flex items-center gap-4">
+            <Accion icono="anterior" etiqueta="Anterior" :disabled="ocupado || resultados.current_page === 1" @click="run(() => cargar(resultados!.current_page - 1))" />
             <span>Página {{ resultados.current_page }} de {{ resultados.last_page }}</span>
-            <button class="access-button" type="button" :disabled="ocupado || resultados.current_page >= resultados.last_page" @click="run(() => cargar(resultados!.current_page + 1))">Siguiente</button>
+            <Accion icono="siguiente" etiqueta="Siguiente" :disabled="ocupado || resultados.current_page >= resultados.last_page" @click="run(() => cargar(resultados!.current_page + 1))" />
         </nav>
     </main>
 </template>

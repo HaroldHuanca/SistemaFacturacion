@@ -42,8 +42,13 @@ class TicketTermico
         $salida = "\x1b@\x1bt\x02\x1ba\x01\x1bE\x01";
         $salida .= $this->linea($doc['emisor'])."\x1bE\x00";
         $salida .= $this->linea('RUC '.$doc['ruc']).$this->linea($doc['direccion']);
-        $tipo = $doc['tipo'] === 1 ? 'FACTURA' : 'BOLETA DE VENTA';
+        $tipo = match ($doc['tipo']) {
+            1 => 'FACTURA', 7 => 'NOTA DE CREDITO', default => 'BOLETA DE VENTA'
+        };
         $salida .= "\x1bE\x01".$this->linea($tipo.' '.$doc['serie'].'-'.$doc['correlativo']);
+        if ($doc['tipo'] === 7) {
+            $salida .= $this->linea('Referencia: '.$doc['folio_original']).$this->linea($doc['motivo']);
+        }
         $salida .= "VISTA PREVIA - SIN ENVIO A SUNAT\n\x1bE\x00\x1ba\x00";
         $salida .= $doc['fecha']->format('d/m/Y H:i')."\n";
         $salida .= $this->linea('Cliente: '.$doc['receptor']['nombre']);
