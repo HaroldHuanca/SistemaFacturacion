@@ -24,6 +24,7 @@ const purchases = ref<Page<Entry>>()
 const form = ref<Purchase>()
 const bonificacionPorPresentacion = ref<Record<number, string>>({})
 const buscador = ref<{ focus: () => void }>()
+const detalleCompra = ref<HTMLElement>()
 const modoBonificacion = ref(false)
 const newSupplier = ref(false)
 const supplier = ref({ nombre: '', tipo_documento: 0, documento: '' })
@@ -95,14 +96,18 @@ async function open(id: number) {
 
 async function choose(item: PresentacionSugerida) {
     if (busy.value || form.value?.estado !== 1) return
+    let agregada = false
     await run(async () => {
         const producto = await api<Product & { presentaciones: Presentation[] }>('/api/v1/productos/' + item.id_producto)
         const presentacion = producto.presentaciones.find(row => row.id === item.id && row.activo)
         if (!producto.activo || !presentacion) throw new Error('La presentación ya no está activa.')
         addLine(producto, presentacion, modoBonificacion.value)
+        agregada = true
     })
     await nextTick()
-    buscador.value?.focus()
+    const [primeraCantidad] = agregada ? camposCompra('cantidad') : []
+    if (primeraCantidad) enfocarCampo(primeraCantidad)
+    else buscador.value?.focus()
 }
 
 async function buscarPorLector(codigo: string) {
@@ -163,6 +168,30 @@ function editarImporte(row: Row, evento: Event, desdeSubtotal: boolean) {
     input.value = (desdeSubtotal ? efectivo.div(impuesto(row)) : efectivo).toFixed(2)
     if (!efectivo.eq(total)) error.value = 'El importe se ajustó al redondear el costo unitario a cuatro decimales.'
     dirty.value = true
+}
+
+function camposCompra(columna: string) {
+    return Array.from(detalleCompra.value?.querySelectorAll<HTMLInputElement>(`input[data-columna-compra="${columna}"]:enabled`) ?? [])
+}
+
+function enfocarCampo(campo: HTMLInputElement) {
+    campo.focus()
+    campo.select()
+}
+
+function avanzarEnColumna(evento: KeyboardEvent) {
+    const actual = evento.target
+    if (evento.isComposing || !(actual instanceof HTMLInputElement) || !actual.dataset.columnaCompra) return
+
+    const columna = actual.dataset.columnaCompra
+    const campos = camposCompra(columna)
+    const indice = campos.indexOf(actual)
+    if (indice < 0) return
+
+    evento.preventDefault()
+    const siguiente = campos[indice + 1]
+    if (!siguiente && columna !== 'cantidad') actual.blur()
+    enfocarCampo(siguiente ?? actual)
 }
 
 const totalBorrador = computed(() => (form.value?.detalles ?? []).reduce((sum, row) => sum.plus(totalLinea(row)), new Decimal(0)).toFixed(2))
@@ -300,25 +329,27 @@ onMounted(() => run(async () => {
             </div>
 
             <form class="space-y-4" @submit.prevent="save">
-                <section class="space-y-3">
+                <section ref="detalleCompra" class="space-y-3" @keydown.enter="avanzarEnColumna">
                     <h3 class="font-semibold">Detalle de compra</h3>
                     <p v-if="!form.detalles.length && !soloBonificaciones.length" class="text-sm text-slate-600">Sin líneas.</p>
                     <fieldset v-for="(row, index) in form.detalles" :key="index" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3 xl:grid-cols-4" @input="dirty = true">
                         <legend class="px-1 font-medium">{{ row.producto }} · {{ row.presentacion }}</legend>
-                        <label>Cantidad comprada<input v-model="row.cantidad" class="access-input mt-1" inputmode="decimal" required></label>
+                        <label>Cantidad comprada<input v-model="row.cantidad" class="access-input mt-1" inputmode="decimal" data-columna-compra="cantidad" required></label>
                         <label v-if="form.detalles.findIndex(item => item.id_presentacion === row.id_presentacion) === index">
                             Cantidad bonificada<input v-model="bonificacionPorPresentacion[row.id_presentacion]" class="access-input mt-1" inputmode="decimal" placeholder="0">
                         </label>
                         <label>Costo por presentación (S/)<input v-model="row.precio_compra" class="access-input mt-1" inputmode="decimal" required></label>
                         <label>Descuento de la línea (S/)<input v-model="row.descuento" class="access-input mt-1" inputmode="decimal"></label>
-                        <label>Subtotal sin IGV (S/)<input :value="totalLinea(row).div(impuesto(row)).toFixed(2)" class="access-input mt-1" inputmode="decimal" @change="editarImporte(row, $event, true)"></label>
-                        <label>Total de línea (S/)<input :value="totalLinea(row).toFixed(2)" class="access-input mt-1" inputmode="decimal" @change="editarImporte(row, $event, false)"></label>
+                        <label>Subtotal sin IGV (S/)<input :value="totalLinea(row).div(impuesto(row)).toFixed(2)" class="access-input mt-1" inputmode="decimal"
+                            data-columna-compra="subtotal" @change="editarImporte(row, $event, true)"></label>
+                        <label>Total de línea (S/)<input :value="totalLinea(row).toFixed(2)" class="access-input mt-1" inputmode="decimal"
+                            data-columna-compra="total" @change="editarImporte(row, $event, false)"></label>
                         <span class="self-end text-sm text-slate-600">{{ row.afectacion === 1 ? 'Gravado · IGV 18%' : 'Sin IGV en el cálculo' }}</span>
                         <Accion icono="tachar" etiqueta="Quitar línea" estilo="peligro" v-if="form.estado === 1" @click="quitarDetalle(index)" class="justify-self-start" />
                     </fieldset>
                     <fieldset v-for="row in soloBonificaciones" :key="row.id_presentacion" :disabled="busy || form.estado !== 1" class="grid gap-3 rounded-lg border border-slate-200 p-4 sm:grid-cols-3 xl:grid-cols-4" @input="dirty = true">
                         <legend class="px-1 font-medium">{{ row.producto }} · {{ row.presentacion }} · Solo bonificación</legend>
-                        <label>Cantidad bonificada<input v-model="bonificacionPorPresentacion[row.id_presentacion]" class="access-input mt-1" inputmode="decimal" required></label>
+                        <label>Cantidad bonificada<input v-model="bonificacionPorPresentacion[row.id_presentacion]" class="access-input mt-1" inputmode="decimal" data-columna-compra="cantidad" required></label>
                         <Accion icono="tachar" etiqueta="Quitar bonificación" estilo="peligro" v-if="form.estado === 1" @click="quitarBonificacion(row.id_presentacion)" class="self-end justify-self-start" />
                     </fieldset>
                 </section>

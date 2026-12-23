@@ -4,6 +4,8 @@ Desde **Mi sesión**, un administrador puede entrar en **Compras**, registrar un
 
 El borrador calcula el importe de cada línea redondeando cantidad por costo a dos decimales y restando su descuento. La recepción usa las cantidades y factores guardados en el borrador, registra un movimiento por detalle o bonificación y actualiza el saldo. El almacén, la compra y los productos se bloquean durante el proceso. Si falla una línea, se revierte toda la recepción. Una segunda solicitud devuelve el resultado ya aplicado.
 
+Al añadir un producto, el foco pasa a la primera cantidad del detalle. **Enter** avanza por la misma columna en **Cantidad comprada**, **Subtotal sin IGV** y **Total de línea**. En la última fila, el foco permanece en el mismo campo. Los importes editados se recalculan al avanzar o al presionar **Enter** en la última fila.
+
 Para productos sin descuentos ni bonificaciones, el último costo se calcula a partir del costo de las presentaciones de esa recepción dividido entre sus unidades base. Para un producto con descuentos o bonificaciones, se divide el importe neto de sus líneas pagadas entre sus unidades base pagadas y se redondea a cuatro decimales. Las bonificaciones entran a existencias. Si un producto solo figura como bonificación en esa recepción, conserva su costo previo y queda señalado en la auditoría. Los pagos a proveedores quedan fuera de este corte.
 
 | Método | Ruta bajo `/api/v1` |
