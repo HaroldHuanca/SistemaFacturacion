@@ -3,6 +3,7 @@
 namespace App\Modules\Lectores\Http;
 
 use App\Models\User;
+use App\Modules\Lectores\Application\VinculosLectores;
 use App\Modules\Ventas\Application\RegistrarVentaIndividual;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,17 +16,18 @@ class LectorController
 {
     public function index(Request $request): JsonResponse
     {
-        $disponibles = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []))
-            ->filter(fn ($item) => $item['permitido'])->pluck('huella')->flip();
+        $candidatos = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []));
+        $vinculos = VinculosLectores::resolver($candidatos);
+        $disponibles = $candidatos->filter(fn ($item) => VinculosLectores::capturable($item) && isset($vinculos[$item['huella']]))
+            ->map(fn ($item) => $vinculos[$item['huella']]->id_lector)->flip();
         $lectores = DB::table('tbl_dispositivos as d')->where('d.tipo', 'LECTOR_USB')
-            ->leftJoin('tbl_lectores_linux as l', 'l.id_lector', '=', 'd.id')
             ->when($request->user()->cannot('gestionar-lectores'), fn ($query) => $query->where('d.activo', 1))
-            ->orderBy('d.nombre')->get(['d.id', 'd.nombre', 'd.identificador', 'd.activo', 'l.huella', 'd.id_usuario'])
+            ->orderBy('d.nombre')->get(['d.id', 'd.nombre', 'd.identificador', 'd.activo', 'd.id_usuario'])
             ->map(fn ($lector) => [
                 'id' => (int) $lector->id, 'nombre' => $lector->nombre, 'identificador' => $lector->identificador,
                 'activo' => (bool) $lector->activo,
                 'operador_asignado' => $lector->id_usuario !== null, 'disponible' => (bool) $lector->activo
-                    && $lector->huella && $disponibles->has($lector->huella),
+                    && $disponibles->has($lector->id),
             ]);
 
         return response()->json($lectores);
@@ -54,8 +56,7 @@ class LectorController
                     abort(409, 'El identificador de un lector vinculado no puede cambiar.');
                 }
                 if ($data['activo'] && ! $existente->activo) {
-                    $huella = DB::table('tbl_lectores_linux')->where('id_lector', $lector)->value('huella');
-                    $equipo = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []))->firstWhere('huella', $huella);
+                    $equipo = $this->equipoDetectado($lector);
                     abort_if(($equipo['puerto_dedicado'] ?? false) || ($equipo['autorizado_linux'] ?? false), 409, 'Activa el equipo mediante Probar lector.');
                 }
                 DB::table('tbl_dispositivos')->where('id', $lector)->update($data);
@@ -85,8 +86,8 @@ class LectorController
             $this->lector($lector);
             $huella = DB::table('tbl_lectores_linux')->where('id_lector', $lector)->value('huella');
             if ($huella) {
-                $detectado = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []))->firstWhere('huella', $huella);
-                abort_unless($detectado && $detectado['permitido'], 409, 'El lector no está conectado al adaptador.');
+                $detectado = $this->equipoDetectado($lector);
+                abort_unless($detectado && VinculosLectores::capturable($detectado), 409, 'El lector no está disponible para el adaptador.');
             }
             $ruta = DB::table('tbl_lector_rutas')->where('id_lector', $lector)->first();
             $ahora = now('America/Lima');
@@ -230,6 +231,14 @@ class LectorController
 
         return response()->json(['recibida' => true, 'venta_individual' => $venta, 'audio_navegador' => $audioLocal,
             'resultado' => $venta === null ? 'codigo_no_encontrado' : 'registrada'], 202);
+    }
+
+    private function equipoDetectado(int $id): ?array
+    {
+        $candidatos = collect(Cache::store('file')->get(DispositivosLinuxController::CACHE_KEY, []));
+        $vinculos = VinculosLectores::resolver($candidatos);
+
+        return $candidatos->first(fn ($item) => (int) ($vinculos[$item['huella']]->id_lector ?? 0) === $id);
     }
 
     private function lector(int $id, bool $activo = true): object

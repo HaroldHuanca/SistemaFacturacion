@@ -61,17 +61,17 @@ Sustituye el nombre por el de la base conectada. La migración verifica el SHA-2
 
 ## Imprimir ticket en la caja
 
-En el servidor Linux, consulta las colas con `lpstat -p`. Configura en el archivo privado `.env` el nombre exacto de una cola CUPS compatible con ESC/POS de 58 mm. Ejemplo del piloto de Arch
+En el servidor Linux, agrega la impresora USB o de red en CUPS. Puedes comprobar que figura en el sistema con `lpstat -p`. En el sistema de facturación, inicia sesión como administrador y abre **Impresoras**. Elige una cola y guarda uno de estos formatos.
 
-```dotenv
-IMPRESORA_TICKET=Advance_ADV7011N
-```
+- **PDF A4** para una impresora de hojas.
+- **PDF térmico de 58 mm o 80 mm** para una cola con controlador compatible. Ajusta en CUPS el ancho de papel correspondiente.
+- **ESC/POS de 58 mm** para una impresora que admita los comandos ESC/POS y una cola que reciba datos sin convertir. El ticket usa 32 columnas y tabla PC850.
 
-Para cambiar de impresora, instala primero la cola de reemplazo en CUPS y cambia el valor. Para desactivar el botón, deja el valor vacío. Si Laravel usa caché de configuración, ejecuta `php artisan config:clear`. Reinicia el lanzador entre operaciones y recarga las pantallas. La selección se aplica a los clientes de esta instalación y conserva la impresora predeterminada del escritorio.
+La elección se aplica a todos los usuarios web de esta instalación. Se guarda en `storage/app/private/impresion/ticket.json`. Una instalación que ya usaba `IMPRESORA_TICKET` conserva esa cola como opción inicial hasta guardar una elección desde **Impresoras**.
 
-Pulsa **Imprimir ticket** después de registrar una venta directa, al confirmar un cobro individual con boleta o desde **Historial de ventas**. El servidor lee el XML verificado, prepara texto ESC/POS de 32 columnas con tabla PC850 y lo envía como una copia en modo raw. El ticket conserva la advertencia de vista previa del piloto. Para una impresora de hojas usa el PDF A4. Si prefieres el visor PDF en Brave, Ctrl+Mayús+P abre el diálogo del sistema.
+Pulsa **Imprimir ticket directamente** después de registrar una venta, al confirmar un cobro con boleta o desde **Historial de ventas**, incluidas las notas de crédito. El servidor verifica el XML y envía una copia a la cola elegida. Los enlaces PDF siguen disponibles para imprimir desde el navegador. [Impresión desde CUPS](https://www.openprinting.org/cups/doc/options.html)
 
-La confirmación de envío indica que CUPS aceptó el trabajo. Una impresora desconectada puede imprimirlo al volver a conectarse. Consulta `lpstat -o` antes de reintentar o cambiar de cola. Para evitar dobles clics, la misma cola bloquea el mismo comprobante durante ocho segundos. La reimpresión no vuelve a cobrar ni modifica existencias.
+Si CUPS informa que la impresora está desconectada o que la cola está pausada, la web muestra un aviso. Cuando CUPS detecta el problema después del envío, el aviso indica que el trabajo ya está en cola y podría imprimirse al recuperar la conexión. Antes de repetir consulta `lpstat -o`. Algunos controladores solo informan que aceptaron el trabajo, así que el sistema confirma la entrega a CUPS. Falta comprobar los estados y la impresión con los equipos físicos de la tienda.
 
 ## Devoluciones y correcciones fiscales
 

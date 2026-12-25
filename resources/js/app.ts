@@ -11,10 +11,11 @@ import Compras from './Compras.vue'
 import Terceros from './Terceros.vue'
 import GestionLectores from './GestionLectores.vue'
 import Productos from './Productos.vue'
+import Impresoras from './Impresoras.vue'
 
 const pantallas: Record<string, Component> = {
     'ventas-individuales': VentasIndividuales, 'historial-ventas': HistorialVentas, ventas: Ventas, inventario: Inventario,
-    compras: Compras, terceros: Terceros, productos: Productos, lectores: GestionLectores,
+    compras: Compras, terceros: Terceros, productos: Productos, lectores: GestionLectores, impresoras: Impresoras,
 }
 const destino = document.querySelector<HTMLElement>(Object.keys(pantallas).map(id => '#' + id).join(', '))
 const pantalla = destino ? pantallas[destino.id] : undefined

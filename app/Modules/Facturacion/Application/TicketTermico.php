@@ -2,39 +2,11 @@
 
 namespace App\Modules\Facturacion\Application;
 
-use Illuminate\Process\Exceptions\ProcessTimedOutException;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 class TicketTermico
 {
     private const COLUMNAS = 32;
-
-    public function enviar(int $comprobante, array $doc, array $detalles): void
-    {
-        $cola = trim((string) config('comprobantes.impresora_ticket'));
-        abort_unless(preg_match('/\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,126}\z/', $cola), 503,
-            'Configura IMPRESORA_TICKET con el nombre de la cola de CUPS.');
-
-        $datos = $this->formatear($doc, $detalles);
-        // Mantener el bloqueo breve incluso tras la respuesta para absorber dobles clics.
-        $bloqueo = Cache::store('file')->lock("ticket:$cola:$comprobante", 8);
-        abort_unless($bloqueo->get(), 409, 'Se acaba de solicitar este ticket. Revisa la cola antes de repetir.');
-
-        try {
-            $resultado = Process::timeout(5)->input($datos)->run([
-                '/usr/bin/lp', '-d', $cola, '-o', 'raw', '-n', '1', '-t', 'Ticket de caja', '-',
-            ]);
-        } catch (ProcessTimedOutException) {
-            abort(504, 'No se pudo confirmar el envío. Revisa la cola de CUPS antes de repetir.');
-        }
-
-        if ($resultado->failed()) {
-            $bloqueo->release();
-            abort(503, 'CUPS no aceptó el ticket. Revisa el servicio y la impresora configurada.');
-        }
-    }
 
     public function formatear(array $doc, array $detalles): string
     {

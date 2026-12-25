@@ -1,5 +1,8 @@
 # Decisiones técnicas
 
+- La identidad del lector USB se calcula a partir del fabricante, modelo, interfaz y número de serie o puerto. Laravel reconoce las huellas anteriores anunciadas por el adaptador sin cambiar IDs ni relaciones. Tras reconectar, el adaptador abre únicamente equipos vinculados que tengan acceso en Linux. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
+
+
 - V3 es la referencia física. Cada corte añadirá solo sus migraciones, respetando ancho y signo de identificadores, precisión, claves y valores estables de catálogos. Las desviaciones requieren justificación y pruebas. La migración legacy se diseñará y ensayará en una copia separada, con conciliación de existencias y totales.
 - El endpoint GET `/api/v1/health` ejecuta `SELECT 1`. Devuelve 200 y `status: ok` al conectar, o 503 y `status: unavailable` ante un fallo PDO. La portada es pública, sin estado de sesión, y muestra el estado y un botón de reintento. Para autenticación o cifrado deberá configurarse `APP_KEY`.
 - Las pruebas HTTP usan SQLite en memoria con valores forzados para entorno, driver, base y URL. Las pruebas de transacciones, procedimientos, restricciones y concurrencia requieren el motor objetivo en una instancia aislada. Introducir pruebas por corte de API, validaciones, idempotencia y flujos de interfaz.
@@ -36,4 +39,4 @@ En cada boleta nueva de cobro se suman cantidades e importes ya redondeados de l
 
 ## Impresión térmica directa
 
-El endpoint autenticado `POST /api/v1/comprobantes/{comprobante}/ticket` comparte la lectura y la comprobación de integridad del XML con la descarga de PDF. El servidor decide la cola a través de `IMPRESORA_TICKET`. La aplicación entrega los bytes al proceso local `lp` por entrada estándar y sin intérprete de comandos. La conversión a PC850 y el filtrado de controles mantienen separados los datos del comprobante de los comandos ESC/POS. CUPS administra los trabajos pendientes. Se devuelve HTTP 202 al aceptar el trabajo y se evita el reenvío automático si el resultado es incierto.
+El endpoint autenticado `POST /api/v1/comprobantes/{comprobante}/ticket` comparte la lectura y la comprobación de integridad del XML con la descarga de PDF. El servidor elige la cola de CUPS y el formato desde una preferencia privada que el administrador guarda desde **Impresoras**. La aplicación entrega los bytes al proceso local `lp` por entrada estándar y sin intérprete de comandos. La conversión a PC850 y el filtrado de controles mantienen separados los datos del comprobante de los comandos ESC/POS. CUPS administra los trabajos pendientes. Se devuelve HTTP 202 al aceptar el trabajo. El navegador puede consultar brevemente su estado mediante un enlace firmado vinculado al operador.
