@@ -3,6 +3,7 @@ import Accion from './Accion.vue'
 import ComprobanteAcciones from './ComprobanteAcciones.vue'
 import BusquedaSugerida from './BusquedaSugerida.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import Swal from 'sweetalert2'
 import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
 import { sugerirPresentaciones, textoPresentacion, type PresentacionSugerida } from './sugerencias'
@@ -26,6 +27,7 @@ let background = false
 let salesRequest = 0
 const canVoid = document.querySelector<HTMLMetaElement>('meta[name="puede-anular"]')?.content === '1'
 const voiding = ref<Sale>()
+const voidContent = document.createElement('div')
 const motivosAnulacion = ['Producto en mal estado', 'No pagó', 'Producto equivocado', 'Digitación incorrecta']
 const motivoSeleccionado = ref('')
 const reason = ref('')
@@ -219,23 +221,44 @@ async function collectSelection() {
     })
 }
 
-function beginVoid(sale: Sale) {
+async function beginVoid(sale: Sale) {
     voiding.value = sale
     motivoSeleccionado.value = ''
     reason.value = ''
     refunded.value = false
-}
+    await nextTick()
 
-function voidSale() {
-    const sale = voiding.value
-    const motivo = motivoSeleccionado.value === 'otro' ? reason.value.trim() : motivoSeleccionado.value
-    if (!sale || !motivo || (sale.cobrada && !refunded.value)) return
+    const result = await Swal.fire({
+        titleText: 'Anular venta #' + sale.id,
+        html: voidContent,
+        showCancelButton: true,
+        cancelButtonText: 'Cancelar',
+        confirmButtonText: 'Anular venta',
+        confirmButtonColor: '#b91c1c',
+        focusConfirm: false,
+        allowEnterKey: false,
+        didOpen: () => voidContent.querySelector('select')?.focus(),
+        preConfirm: () => {
+            const motivo = motivoSeleccionado.value === 'otro' ? reason.value.trim() : motivoSeleccionado.value
+            if (!motivo) {
+                Swal.showValidationMessage(motivoSeleccionado.value === 'otro' ? 'Describe el motivo.' : 'Selecciona un motivo.')
+                return false
+            }
+            if (sale.cobrada && !refunded.value) {
+                Swal.showValidationMessage('Confirma la devolución del efectivo.')
+                return false
+            }
+            return motivo
+        },
+    })
+    voiding.value = undefined
+    if (!result.isConfirmed) return
+    const motivo = result.value
 
     return run(async () => {
         const resultado = await request<{ lineas_anuladas?: number }>(salePath + '/' + sale.id + '/anulacion', {
             motivo, reembolso_confirmado: sale.cobrada ? true : undefined,
         })
-        voiding.value = undefined
         message.value = (resultado.lineas_anuladas ?? 1) > 1
             ? 'Cobro conjunto anulado. Se repuso el inventario de todas las líneas.'
             : 'Venta #' + sale.id + ' anulada. Se repuso el inventario.'
@@ -304,25 +327,22 @@ onUnmounted(() => window.clearInterval(timer))
                     <Accion icono="actualizar" etiqueta="Actualizar" tipo="submit" :disabled="busy" />
                 </form>
             </div>
-            <form v-if="voiding" class="mt-4 space-y-3 rounded-xl border border-slate-300 bg-white p-5" @submit.prevent="voidSale">
-                <h3 class="font-semibold">Anular venta #{{ voiding.id }}</h3>
-                <p v-if="voiding.lineas_anulacion > 1">Se anularán las {{ voiding.lineas_anulacion }} líneas del cobro.</p>
-                <label class="block">Motivo de anulación
-                    <select v-model="motivoSeleccionado" class="access-input mt-1" required>
-                        <option value="" disabled>Selecciona un motivo</option>
-                        <option v-for="motivo in motivosAnulacion" :key="motivo" :disabled="motivo === 'No pagó' && !!voiding.cobrada">{{ motivo }}</option>
-                        <option value="otro">Otro motivo</option>
-                    </select>
-                </label>
-                <label v-if="motivoSeleccionado === 'otro'" class="block">Describe el motivo
-                    <input v-model="reason" class="access-input mt-1" maxlength="255" required>
-                </label>
-                <label v-if="voiding.cobrada" class="flex items-center gap-2"><input v-model="refunded" type="checkbox" required> Confirmo que devolví los S/ {{ voiding.importe_anulacion }} en efectivo.</label>
-                <div class="flex gap-3">
-                    <Accion icono="tachar" etiqueta="Anular venta" tipo="submit" texto estilo="peligro" :disabled="busy || !motivoSeleccionado || (!!voiding.cobrada && !refunded)" />
-                    <Accion icono="cancelar" etiqueta="Cerrar" :disabled="busy" @click="voiding = undefined" />
+            <Teleport v-if="voiding" :to="voidContent">
+                <div class="space-y-3 text-left text-base text-slate-800">
+                    <p v-if="voiding.lineas_anulacion > 1">Se anularán las {{ voiding.lineas_anulacion }} líneas del cobro.</p>
+                    <label class="block">Motivo de anulación
+                        <select v-model="motivoSeleccionado" class="access-input mt-1" required>
+                            <option value="" disabled>Selecciona un motivo</option>
+                            <option v-for="motivo in motivosAnulacion" :key="motivo" :disabled="motivo === 'No pagó' && !!voiding.cobrada">{{ motivo }}</option>
+                            <option value="otro">Otro motivo</option>
+                        </select>
+                    </label>
+                    <label v-if="motivoSeleccionado === 'otro'" class="block">Describe el motivo
+                        <input v-model="reason" class="access-input mt-1" maxlength="255" required>
+                    </label>
+                    <label v-if="voiding.cobrada" class="flex items-center gap-2"><input v-model="refunded" type="checkbox" required> Confirmo que devolví los S/ {{ voiding.importe_anulacion }} en efectivo.</label>
                 </div>
-            </form>
+            </Teleport>
             <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table class="caja-tabla-lista caja-tabla-movil w-full text-left" role="table">
                     <thead role="rowgroup" class="bg-slate-200"><tr role="row"><th role="columnheader" class="p-3"><span class="sr-only">Seleccionar</span></th><th role="columnheader" class="p-3">Hora</th><th role="columnheader" class="p-3">Producto</th><th role="columnheader" class="p-3">Cantidad</th><th role="columnheader" class="p-3">Importe</th><th role="columnheader" class="p-3">Estado</th><th role="columnheader" class="p-3">Acción</th></tr></thead>

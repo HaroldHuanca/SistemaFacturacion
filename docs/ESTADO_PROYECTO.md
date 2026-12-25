@@ -172,3 +172,13 @@ Pasaron la compilación Vue y 39 pruebas Laravel con 359 aserciones. Se envió u
 ## Android en el piloto de Arch
 
 El puerto 8010 solo atendía en localhost. Se habilitó el acceso en la IPv4 de la Wi-Fi para la sesión en curso y se añadió al lanzador privado el modo opcional [--lan](ANDROID_CAJA.md#piloto-privado-de-arch-en-el-puerto-8010). Salud y sesión CSRF devolvieron HTTP 200 desde la laptop en ambas direcciones. Queda confirmar el inicio de sesión desde el teléfono y el próximo arranque con la opción LAN.
+
+## Revisión en Arch del 23/12/2026
+
+La base independiente `tienda_revision` del servicio MariaDB recibió 16 migraciones y se habilitó la caja web. Se verificaron el acceso web, la salud de la API en la dirección LAN, el anuncio por Avahi, las consultas del adaptador USB y la síntesis de muestras con tres voces. Se compiló y verificó la firma del APK de prueba 0.1.3. Pasaron 42 pruebas de Laravel y cuatro de audio. Quedan pendientes las pruebas con teléfono, lector e impresora físicos y la configuración del emisor y las series. La revisión no importó el catálogo ni las operaciones del piloto anterior.
+
+Después del alta del administrador se importaron las categorías, unidades, productos, presentaciones y existencias del piloto anterior. La carga transaccional comparó los registros con el origen y concilió los saldos con los movimientos iniciales. No se trasladaron ventas anteriores. La API respondió correctamente después de la carga.
+
+## Anulación de ventas individuales en la web
+
+La acción **Quitar captura** abre el formulario de anulación en SweetAlert2. Se comprobó en Brave con datos simulados que cancelar no envía solicitudes, que «Otro motivo» exige una descripción y que confirmar genera una sola solicitud. Pasaron la compilación web y las cuatro pruebas de IndividualSaleTest.
