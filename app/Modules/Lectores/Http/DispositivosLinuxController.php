@@ -2,6 +2,7 @@
 
 namespace App\Modules\Lectores\Http;
 
+use App\Modules\Lectores\Application\VinculosLectores;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -19,8 +20,10 @@ class DispositivosLinuxController
             && is_string($token) && strlen($token) >= 32 && hash_equals($token, (string) $request->bearerToken()), 403);
         $datos = $request->validate([
             'dispositivos' => ['present', 'array', 'max:64'],
-            'dispositivos.*' => ['required', 'array:huella,nombre,ruta,clase,permitido,puerto_dedicado,accesible,puerto_usb,autorizado_linux'],
+            'dispositivos.*' => ['required', 'array:huella,huellas_anteriores,nombre,ruta,clase,permitido,puerto_dedicado,accesible,puerto_usb,autorizado_linux'],
             'dispositivos.*.huella' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/', 'distinct'],
+            'dispositivos.*.huellas_anteriores' => ['sometimes', 'array', 'list', 'max:16'],
+            'dispositivos.*.huellas_anteriores.*' => ['string', 'regex:/\A[a-f0-9]{64}\z/'],
             'dispositivos.*.nombre' => ['required', 'string', 'max:120'],
             'dispositivos.*.ruta' => ['required', 'string', 'max:255', 'regex:~\A/dev/input/(?:by-id|by-path)/[^/]+-event-kbd\z~'],
             'dispositivos.*.clase' => ['required', 'in:escaner,teclado'],
@@ -46,12 +49,12 @@ class DispositivosLinuxController
             }
         }
 
-        $aprobados = DB::table('tbl_lectores_linux as l')->join('tbl_dispositivos as d', 'd.id', '=', 'l.id_lector')
-            ->where(['d.activo' => 1, 'd.tipo' => 'LECTOR_USB'])
-            ->whereIn('l.huella', $dispositivos->filter(fn ($item) => $item['permitido'])->pluck('huella'))
-            ->get(['l.huella', 'd.identificador']);
-
-        $capturas = $aprobados->keyBy('huella');
+        $vinculos = VinculosLectores::resolver($dispositivos);
+        $capturas = $dispositivos
+            ->filter(fn ($item) => VinculosLectores::capturable($item) && ($vinculos[$item['huella']]->activo ?? false))
+            ->mapWithKeys(fn ($item) => [$item['huella'] => [
+                'huella' => $item['huella'], 'identificador' => $vinculos[$item['huella']]->identificador,
+            ]]);
         $autorizaciones = [];
         foreach ($dispositivos as $candidato) {
             $solicitud = $cache->get('lector-autorizacion:'.$candidato['huella']);
@@ -74,8 +77,7 @@ class DispositivosLinuxController
     public function detectar(): JsonResponse
     {
         $dispositivos = Cache::store('file')->get(self::CACHE_KEY);
-        $asignados = DB::table('tbl_lectores_linux as l')->join('tbl_dispositivos as d', 'd.id', '=', 'l.id_lector')
-            ->get(['l.id_lector', 'l.huella', 'd.activo'])->keyBy('huella');
+        $asignados = VinculosLectores::resolver(collect($dispositivos));
 
         return response()->json([
             'agente_conectado' => $dispositivos !== null,
@@ -114,9 +116,8 @@ class DispositivosLinuxController
         $candidato = collect($cache->get(self::CACHE_KEY, []))->firstWhere('huella', $datos['huella']);
         abort_unless((($candidato['puerto_dedicado'] ?? false) || ($candidato['autorizado_linux'] ?? false)) && ($candidato['accesible'] ?? false),
             409, 'Autoriza el dispositivo en Linux y comprueba que el adaptador puede abrirlo.');
-        $activo = DB::table('tbl_lectores_linux as l')->join('tbl_dispositivos as d', 'd.id', '=', 'l.id_lector')
-            ->where(['l.huella' => $datos['huella'], 'd.activo' => true])->exists();
-        abort_if($activo, 409, 'Desactiva el lector antes de iniciar una prueba.');
+        $vinculo = VinculosLectores::resolver(collect([$candidato]))->get($candidato['huella']);
+        abort_if($vinculo?->activo, 409, 'Desactiva el lector antes de iniciar una prueba.');
         $token = (string) Str::uuid();
         $clave = 'lector-prueba-huella:'.$datos['huella'];
         abort_unless($cache->add($clave, $token, 45), 409, 'Ya hay una prueba en curso para este dispositivo.');
@@ -171,7 +172,7 @@ class DispositivosLinuxController
         $id = DB::transaction(function () use ($datos, $candidato, $operador) {
             $almacen = DB::table('tbl_almacenes')->where(['activo' => true, 'nombre' => 'Tienda principal'])->lockForUpdate()->first();
             abort_unless($almacen, 409, 'Configura el almacén principal.');
-            $vinculado = DB::table('tbl_lectores_linux')->where('huella', $datos['huella'])->value('id_lector');
+            $vinculado = VinculosLectores::resolver(collect([$candidato]))->get($datos['huella'])?->id_lector;
             $idAlmacen = $almacen->id;
             if (isset($datos['reemplaza'])) {
                 $anterior = DB::table('tbl_dispositivos')->where('tipo', 'LECTOR_USB')->lockForUpdate()->find($datos['reemplaza']);

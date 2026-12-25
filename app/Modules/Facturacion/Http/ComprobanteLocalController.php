@@ -3,12 +3,16 @@
 namespace App\Modules\Facturacion\Http;
 
 use App\Modules\Facturacion\Application\ImprimirComprobanteLocal;
+use App\Modules\Facturacion\Application\PreferenciasImpresion;
 use App\Modules\Facturacion\Application\RutasComprobante;
 use App\Modules\Facturacion\Application\TicketTermico;
+use App\Modules\Facturacion\Infrastructure\ColasCups;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 class ComprobanteLocalController
 {
@@ -36,13 +40,32 @@ class ComprobanteLocalController
         ]);
     }
 
-    public function ticket(int $comprobante, ImprimirComprobanteLocal $impresion, TicketTermico $ticket): JsonResponse
-    {
+    public function ticket(
+        int $comprobante,
+        Request $request,
+        ImprimirComprobanteLocal $impresion,
+        TicketTermico $ticket,
+        PreferenciasImpresion $preferencias,
+        ColasCups $cups,
+    ): JsonResponse {
         [$xml] = $this->archivo($comprobante, 'xml');
-        [$documento, $detalles] = $impresion->leer($xml);
-        $ticket->enviar($comprobante, $documento, $detalles);
+        $preferencia = $preferencias->actual();
+        abort_unless($preferencia, 503, 'Pide al administrador que elija una impresora en el módulo Impresoras.');
+        ['cola' => $cola, 'formato' => $formato] = $preferencia;
+        if ($formato === 'escpos-58') {
+            [$documento, $detalles] = $impresion->leer($xml);
+            $datos = $ticket->formatear($documento, $detalles);
+        } else {
+            $datos = $impresion->generar($xml, substr($formato, 4));
+        }
+        $trabajo = $cups->enviar($comprobante, $cola, $formato, $datos);
 
-        return response()->json(['mensaje' => 'Ticket enviado a la cola de impresión.'], 202);
+        return response()->json([
+            'mensaje' => 'Comprobante enviado a la cola de impresión.',
+            'seguimiento' => $trabajo === null ? null : URL::temporarySignedRoute('impresion.trabajo', now()->addMinutes(2), [
+                'cola' => $cola, 'trabajo' => $trabajo, 'operador' => $request->user()->id,
+            ], absolute: false),
+        ], 202);
     }
 
     private function archivo(int $comprobante, string $formato): array

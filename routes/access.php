@@ -7,6 +7,7 @@ use App\Modules\Compras\Http\CompraController;
 use App\Modules\Facturacion\Http\ColaSunatBetaController;
 use App\Modules\Facturacion\Http\ComprobanteLocalController;
 use App\Modules\Facturacion\Http\EnvioSunatBetaController;
+use App\Modules\Facturacion\Http\ImpresoraController;
 use App\Modules\Inventario\Http\InventarioController;
 use App\Modules\Lectores\Http\DispositivosLinuxController;
 use App\Modules\Lectores\Http\LectorController;
@@ -65,6 +66,10 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::post('/ventas/{venta}/cobro', [VentaDirectaController::class, 'cobrar'])->whereNumber('venta');
         Route::post('/ventas/cierre', CierreCajaController::class)->middleware('can:ajustar-inventario');
         Route::get('/ventas/series', SeriesDisponiblesController::class);
+        Route::get('/impresoras/trabajo', [ImpresoraController::class, 'trabajo'])
+            ->middleware('signed:relative')->name('impresion.trabajo');
+        Route::get('/impresoras', [ImpresoraController::class, 'index'])->middleware('can:gestionar-impresoras');
+        Route::put('/impresoras', [ImpresoraController::class, 'guardar'])->middleware('can:gestionar-impresoras');
         Route::get('/comprobantes/sunat-beta/cola', [ColaSunatBetaController::class, 'estado']);
         Route::post('/comprobantes/sunat-beta/cola', [ColaSunatBetaController::class, 'reenviar'])->middleware('throttle:6,1');
         Route::post('/comprobantes/{comprobante}/sunat-beta', EnvioSunatBetaController::class)
@@ -133,3 +138,5 @@ Route::view('/ventas/historial', 'historial-ventas')->middleware(['auth:web', En
 Route::view('/compras/historial', 'compras')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-compras', 'cache.headers:no_store']);
 
 Route::view('/lectores', 'lectores')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-lectores', 'cache.headers:no_store']);
+
+Route::view('/impresoras', 'impresoras')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-impresoras', 'cache.headers:no_store']);

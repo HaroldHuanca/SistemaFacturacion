@@ -14,6 +14,14 @@ El módulo **Lectores USB** muestra los dispositivos que reporta el adaptador lo
 
 Al iniciar, el adaptador vuelve a detectar dispositivos y solicita los vínculos activos en BD. Antes de abrir captura exclusiva verifica la identidad, el descriptor y las teclas esperadas. Si el dispositivo se desactiva, se desconecta, falla la conexión con Laravel o se detiene el adaptador, se cierra el descriptor y se libera la captura. Al salir abruptamente del proceso el sistema operativo cierra el descriptor. Mientras el adaptador no tiene la captura, las teclas pueden volver a llegar al escritorio. Durante ese intervalo evita escanear.
 
+## Reinicio y vínculos anteriores
+
+Inicia la caja con `php artisan tienda:iniciar`. El adaptador recupera los vínculos activos de la base de datos y abre los lectores que Linux permite usar. Si Laravel deja de responder o el equipo se desconecta, libera la captura. Al restablecerse la conexión reanuda la captura automáticamente. Usa la cuenta de Linux que tiene permiso de lectura del dispositivo. Si la PC inicia la aplicación con un script propio, usa ese mismo comando y esa misma cuenta.
+
+La huella usa fabricante, modelo e interfaz USB, junto con el número de serie cuando Linux lo informa o el puerto cuando no lo informa. El adaptador reconoce las huellas anteriores de las rutas que udev aún anuncia. El gestor muestra cada lector detectado una vez. Las configuraciones que no coinciden con un equipo conectado se pueden consultar y desactivar en **Vínculos sin dispositivo detectado**.
+
+El `f219` de desarrollo no informa número de serie. Déjalo en el mismo puerto si quieres conservar su vínculo y permiso. Si lo mueves, selecciona **Reemplazar lector** al activar la nueva conexión para conservar el historial del vínculo anterior.
+
 ## Autorizar un lector por dispositivo
 
 Si vas a actualizar una PC que ya usa el piloto, sigue primero la [secuencia de actualización](ACTUALIZAR_PC_PILOTO.md).

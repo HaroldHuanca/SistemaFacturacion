@@ -1,5 +1,9 @@
 # Continuación del proyecto
 
+Tras aplicar el cambio y compilar el frontend, reinicia la caja con `php artisan tienda:iniciar`. Comprueba que el f219 siga vinculado y que un código de un producto de prueba llegue a Ventas individuales. Los vínculos anteriores sin equipo conectado se pueden revisar en **Vínculos sin dispositivo detectado**. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
+
+La administración de la impresión directa está en **Impresoras**. Configura la cola en CUPS, selecciona el formato y prueba el botón con la impresora encendida y apagada. [Impresión](COMPROBANTES_LOCALES.md#imprimir-ticket-en-la-caja).
+
 ## Continuidad del 17/12/2026
 
 - El piloto de Arch ya tiene la migración de ventas directas, administrador, catálogo histórico y asistente USB instalado. El lanzador privado de esa PC está fuera del repositorio. Para otro equipo consulta las [guías de instalación](../README.md).

@@ -21,6 +21,9 @@ import pyudev
 from evdev import InputDevice, ecodes
 
 
+HTTP_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 async def avisar_codigo_desconocido(reproductor):
     archivo = Path(__file__).resolve().parents[2] / "public/audio/error-caja.wav"
     try:
@@ -49,7 +52,7 @@ async def enviar(puerto, token, identificador, cola):
         })
 
         def enviar_local():
-            with urllib.request.urlopen(solicitud, timeout=2) as respuesta:
+            with HTTP_LOCAL.open(solicitud, timeout=2) as respuesta:
                 return json.load(respuesta)
 
         # Mantener el mismo UUID durante el único reintento inmediato.
@@ -156,16 +159,18 @@ def describir(dispositivo, permitidos, puertos=()):
         return None
     if not props.get("ID_VENDOR_ID") or not props.get("ID_MODEL_ID"):
         return None
-    rutas = sorted(link for link in dispositivo.device_links
-                   if re.fullmatch(r"/dev/input/(?:by-id|by-path)/[^/]+-event-kbd", link)
-                   and (not os.path.lexists(link) or os.path.realpath(link) == dispositivo.device_node))
+    enlaces = sorted(link for link in dispositivo.device_links
+                     if re.fullmatch(r"/dev/input/(?:by-id|by-path)/[^/]+-event-kbd", link))
+    rutas = [link for link in enlaces
+             if not os.path.lexists(link) or os.path.realpath(link) == dispositivo.device_node]
     if not rutas:
         return None
     # La identidad usa el serial si existe y el puerto físico para equipos sin serial.
     identidad = props.get("ID_SERIAL_SHORT") or props.get("ID_PATH")
     if not identidad:
         return None
-    ruta = rutas[0]
+    serial = props.get("ID_SERIAL_SHORT")
+    ruta = rutas[0] if serial else next((link for link in rutas if "/by-path/" in link), rutas[0])
     nombre = props.get("ID_MODEL_FROM_DATABASE") or props.get("ID_MODEL") or "Teclado USB"
     nombre = nombre.replace("_", " ")[:120]
     if re.search(r"\b(?:mouse|touchpad|trackball)\b", nombre, re.IGNORECASE):
@@ -173,26 +178,41 @@ def describir(dispositivo, permitidos, puertos=()):
     escaner = props.get("ID_INPUT_BARCODE_SCANNER") == "1" or bool(
         re.search(r"\b(?:barcode|scanner|imager)\b", nombre, re.IGNORECASE)
     )
-    huella = hashlib.sha256("\0".join(
-        (ruta, props["ID_VENDOR_ID"], props["ID_MODEL_ID"], identidad)
-    ).encode()).hexdigest()
+    fabricante, modelo = props["ID_VENDOR_ID"], props["ID_MODEL_ID"]
+    interfaz = props.get("ID_USB_INTERFACE_NUM", "")
+    # La ruta de captura puede cambiar sin que cambie la interfaz física.
+    tipo_identidad = "serial" if serial else "puerto"
+    huella = huella_usb("lector", fabricante, modelo, tipo_identidad, identidad, interfaz)
+    anteriores = [huella_usb(enlace, fabricante, modelo, identidad)
+                  for enlace in [ruta, *[link for link in enlaces if link != ruta][:15]]]
     puerto = re.sub(r":\d+\.\d+$", "", props.get("ID_PATH", ""))
     dedicado = puerto in puertos
     autorizado = props.get("TIENDA_LECTOR_AUTORIZADO") == "1"
     accesible = os.access(dispositivo.device_node, os.R_OK)
-    return {"huella": huella, "nombre": nombre, "ruta": ruta,
+    return {"huella": huella, "huellas_anteriores": anteriores, "nombre": nombre, "ruta": ruta,
             "clase": "escaner" if escaner else "teclado", "permitido": escaner or any(enlace in permitidos for enlace in rutas) or dedicado or autorizado,
             "puerto_dedicado": dedicado, "accesible": accesible, "puerto_usb": puerto, "autorizado_linux": autorizado}
 
 
+def huella_usb(*partes):
+    return hashlib.sha256("\0".join(partes).encode()).hexdigest()
+
+
 def descubrir(permitidos, puertos=()):
     resultados = {}
+    ambiguos = set()
     for dispositivo in pyudev.Context().list_devices(subsystem="input"):
         if not re.fullmatch(r"/dev/input/event\d+", dispositivo.device_node or ""):
             continue
         candidato = describir(dispositivo, permitidos, puertos)
         if candidato:
-            resultados[candidato["huella"]] = candidato
+            huella = candidato["huella"]
+            if huella in resultados:
+                # Si Linux informa la misma identidad para dos nodos, no elegir uno al azar.
+                ambiguos.add(huella)
+                resultados.pop(huella)
+            elif huella not in ambiguos:
+                resultados[huella] = candidato
         if len(resultados) >= 64:
             break
     return resultados
@@ -204,18 +224,18 @@ def sincronizar(puerto, token, candidatos, resultados):
         json.dumps({"dispositivos": list(candidatos.values()), "resultados": resultados}).encode(),
         {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(solicitud, timeout=2) as respuesta:
+    with HTTP_LOCAL.open(solicitud, timeout=2) as respuesta:
         return json.load(respuesta)
 
 
-async def solicitar_permiso(huella, token, ruta):
+async def solicitar_permiso(huella, token, ruta, huella_auxiliar):
     auxiliar = Path("/usr/local/libexec/tienda-autorizar-lector")
     estado = "sin_asistente"
     proceso = None
     try:
         if auxiliar.is_file() and Path("/usr/bin/pkexec").is_file():
             proceso = await asyncio.create_subprocess_exec("/usr/bin/pkexec", "--disable-internal-agent",
-                                                           auxiliar, ruta, huella)
+                                                           auxiliar, ruta, huella_auxiliar)
             codigo = await asyncio.wait_for(proceso.wait(), timeout=100)
             estado = {0: "autorizado", 126: "cancelado", 127: "sin_asistente"}.get(codigo, "error")
     except (OSError, TimeoutError):
@@ -233,6 +253,17 @@ async def cancelar(tareas):
         tarea.cancel()
     if tareas:
         await asyncio.gather(*tareas, return_exceptions=True)
+
+
+async def actualizar_capturas(activos, deseados, candidatos, permitidos, puerto, token, puertos, detenida):
+    liberar = [huella for huella, (identificador, candidato, tarea) in activos.items()
+               if tarea.done() or deseados.get(huella) != identificador or candidatos.get(huella) != candidato]
+    await cancelar([activos.pop(huella)[2] for huella in liberar])
+    for huella, identificador in deseados.items():
+        candidato = candidatos[huella]
+        if huella not in activos and candidato["accesible"] and not detenida.is_set():
+            tarea = asyncio.create_task(leer(identificador, candidato, permitidos, puerto, token, puertos))
+            activos[huella] = identificador, candidato, tarea
 
 
 def argumentos():
@@ -266,6 +297,7 @@ async def main():
     disponible = True
     try:
         while not detenida.is_set():
+            candidatos = {}
             try:
                 candidatos = await asyncio.to_thread(descubrir, permitidos, args.puerto_usb)
                 for clave, tarea in list(permisos.items()):
@@ -278,7 +310,10 @@ async def main():
                     clave = item.get("autorizacion")
                     huella = item["huella"]
                     if clave and clave not in permisos and huella in candidatos:
-                        permisos[clave] = asyncio.create_task(solicitar_permiso(huella, clave, candidatos[huella]["ruta"]))
+                        candidato = candidatos[huella]
+                        permisos[clave] = asyncio.create_task(solicitar_permiso(
+                            huella, clave, candidato["ruta"], candidato["huellas_anteriores"][0]
+                        ))
                 deseados = {item["huella"]: item["identificador"] for item in aprobados
                             if "identificador" in item and item["huella"] in candidatos and candidatos[item["huella"]]["permitido"]}
                 disponible = True
@@ -287,18 +322,11 @@ async def main():
                 if disponible:
                     print("Sistema no disponible; se liberan los lectores.", file=sys.stderr)
                 disponible = False
-            liberar = [huella for huella, (identificador, tarea) in activos.items()
-                       if tarea.done() or deseados.get(huella) != identificador]
-            await cancelar([activos.pop(huella)[1] for huella in liberar])
-            for huella, identificador in deseados.items():
-                if huella not in activos and not detenida.is_set():
-                    activos[huella] = (identificador, asyncio.create_task(
-                        leer(identificador, candidatos[huella], permitidos, args.puerto, token, args.puerto_usb)
-                    ))
+            await actualizar_capturas(activos, deseados, candidatos, permitidos, args.puerto, token, args.puerto_usb, detenida)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(detenida.wait(), timeout=3)
     finally:
-        await cancelar([tarea for _, tarea in activos.values()] + list(permisos.values()))
+        await cancelar([tarea for _, _, tarea in activos.values()] + list(permisos.values()))
 
 
 if __name__ == "__main__":

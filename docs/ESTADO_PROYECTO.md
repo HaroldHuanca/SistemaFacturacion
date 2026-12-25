@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+**Lectores USB.** El gestor muestra una fila por lector conectado y conserva los vínculos sin detección en una sección desplegable. Las pruebas cubren la recuperación de vínculos anteriores al reiniciar. Queda probar la captura del f219 tras reiniciar la caja en el equipo físico. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
+
+El módulo **Impresoras** permite al administrador elegir una cola de CUPS y guardar el formato de impresión directa. La caja muestra avisos ante fallos de cola y estados que informa el controlador. Queda pendiente probar la impresora física. [Impresión](COMPROBANTES_LOCALES.md#imprimir-ticket-en-la-caja).
+
 Los buscadores de productos de Ventas individuales, Ventas, Compras, Productos, Inventario y Android muestran el código, la descripción, la presentación y el precio. La búsqueda por teclado admite fragmentos de código, incluidos los últimos cuatro o seis dígitos y las lecturas USB o de cámara conservan la coincidencia exacta.
 
 Android incluye búsqueda de caja en la LAN, configuración manual de respaldo, visibilidad de la contraseña y cuenta atrás según los intentos de la sesión. El APK de prueba es la versión 0.1.3. Queda por verificar el descubrimiento con un teléfono físico en la red de la tienda. [Android](ANDROID_CAJA.md).

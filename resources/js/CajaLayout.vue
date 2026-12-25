@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import Accion from './Accion.vue'
 import VozCaja from './VozCaja.vue'
 import AvisoColaSunat from './AvisoColaSunat.vue'
-import { Boxes, ClipboardList, ScanBarcode, Package, Receipt, ShoppingBag, Store, Truck, Users } from 'lucide-vue-next'
+import { Boxes, ClipboardList, ScanBarcode, Package, Printer, Receipt, ShoppingBag, Store, Truck, Users } from 'lucide-vue-next'
 import { sonidoActivo, alternarSonido } from './feedback'
 
 const abierto = ref(false)
@@ -20,6 +20,7 @@ const items = [
     { url: '/inventario', texto: 'Inventario', icono: Boxes, secundario: true },
     { url: '/clientes', texto: 'Clientes', icono: Users },
     { url: '/lectores', texto: 'Lectores USB', icono: ScanBarcode, administrador: true },
+    { url: '/impresoras', texto: 'Impresoras', icono: Printer, administrador: true },
     { url: '/proveedores', texto: 'Proveedores', icono: ClipboardList, administrador: true },
 ].filter(item => !item.administrador || administrador)
 </script>
