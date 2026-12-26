@@ -3,6 +3,7 @@
 namespace App\Modules\Ventas\Http;
 
 use App\Modules\Ventas\Application\AnularVentaIndividual;
+use App\Modules\Ventas\Application\CambiarCantidad;
 use App\Modules\Ventas\Application\CobrarLineas;
 use App\Modules\Ventas\Application\CobrarSeleccion;
 use App\Modules\Ventas\Application\ConfirmarCobroIndividual;
@@ -63,8 +64,14 @@ class VentaIndividualController
                 .' AND (SELECT COUNT(*) FROM tbl_venta_individual l WHERE l.id_venta = v.id) = 1'
                 .' AND (SELECT COUNT(*) FROM tbl_pagos p WHERE p.id_venta = v.id) = 1'
                 .' AND EXISTS (SELECT 1 FROM tbl_pagos p JOIN tbl_medios_pago m ON m.id = p.medio'
-                ." WHERE p.id_venta = v.id AND p.revertido = 0 AND p.importe = v.total AND m.codigo = 'EFECTIVO') THEN 1 ELSE 0 END AS anulable")
-            ->paginate(25);
+                ." WHERE p.id_venta = v.id AND p.revertido = 0 AND p.importe = v.total AND m.codigo = 'EFECTIVO') THEN 1 ELSE 0 END AS anulable");
+
+        if ($request->boolean('pendientes')) {
+            abort_unless($hoy->isSameDay(now('America/Lima')), 422, 'Selecciona las ventas de hoy.');
+            return response()->json($ventas->whereNull('i.id_venta')->whereNull('cl_actual.id_cobro')
+                ->where('i.anulada', false)->select('i.id', 'i.importe')->get());
+        }
+        $ventas = $ventas->paginate(25);
 
         $esDiaActual = $hoy->toDateString() === now('America/Lima')->toDateString();
         $ventas->through(function ($venta) use ($esDiaActual) {
@@ -87,6 +94,7 @@ class VentaIndividualController
         $aviso = $esDiaActual ? $cache->get('lectores-aviso-desconocido') : null;
 
         return response()->json($ventas->toArray() + [
+            'hoy' => $esDiaActual,
             'aviso_usb' => $aviso['id'] ?? null,
             'audio_aviso_usb' => $local && ($aviso['audio_navegador'] ?? false),
         ]);
@@ -115,14 +123,23 @@ class VentaIndividualController
         return response()->json($venta, $venta['repetida'] ? 200 : 201);
     }
 
+    public function cantidad(Request $request, int $venta, CambiarCantidad $cambiar): JsonResponse
+    {
+        $reglas = ['required', 'string', 'regex:/\A\d{1,6}(?:\.\d{1,3})?\z/', 'numeric', 'gt:0'];
+        $datos = $request->validate(['cantidad' => $reglas, 'anterior' => $reglas]);
+
+        return response()->json($cambiar->ejecutar($venta, $request->user()->id, $datos['anterior'], $datos['cantidad']));
+    }
+
     public function cobrarSeleccion(Request $request, CobrarSeleccion $cobrar, ConfirmarCobroIndividual $confirmar, CobrarLineas $cobrarLineas): JsonResponse
     {
         $datos = $request->validate([
+            'total_confirmado' => ['sometimes', 'string', 'regex:/\A\d{1,8}\.\d{2}\z/'],
             'ventas' => ['required', 'array', 'min:1', 'max:100'],
             'ventas.*' => ['required', 'integer', 'min:1', 'max:4294967295', 'distinct'],
             'solicitud_id' => ['required', 'uuid:4'],
         ]);
-        $resultado = $cobrar->ejecutar($datos['ventas'], $datos['solicitud_id'], $request->user()->id, $confirmar, $cobrarLineas);
+        $resultado = $cobrar->ejecutar($datos['ventas'], $datos['solicitud_id'], $request->user()->id, $confirmar, $cobrarLineas, $datos['total_confirmado'] ?? null);
 
         return response()->json($resultado, $resultado['repetida'] ? 200 : 201);
     }

@@ -1,10 +1,14 @@
 # Ventas individuales y cobro en efectivo
 
-Abre **Ventas individuales** desde **Mi sesión**. Busca el producto, elige la presentación e indica la cantidad. El registro se refiere a una operación real de una sola línea. La fila se registra sin cabecera en `tbl_ventas` y nace **Pendiente de cobro** y el inventario se actualiza en ese momento, con advertencia si queda negativo.
+Abre **Ventas individuales** desde **Mi sesión**. En la web, busca el producto y elige la presentación. Se registra automáticamente 1.00, incluso si se vende por peso. El registro se refiere a una operación real de una sola línea. La fila se registra sin cabecera en `tbl_ventas` y nace **Pendiente de cobro** y el inventario se actualiza en ese momento, con advertencia si queda negativo.
 
-Cuando recibas el dinero, selecciona **Confirmar cobro** y verifica el importe que muestra la confirmación. La venta cambia a **Cobrada**. Esta acción registra el pago completo y el usuario que lo confirmó. Repetir la acción devuelve el pago existente y conserva el saldo de inventario. Las ventas previamente pagadas mantienen su estado.
+Pulsa el lápiz **Cambiar cantidad** en una captura pendiente de hoy. Acepta punto o coma y hasta tres decimales compatibles con la unidad base. Se conserva el precio registrado, se ajusta el stock por la diferencia y se actualiza el importe seleccionado.
 
-La lista muestra por defecto el día comercial de Lima y ordena por ID descendente. El selector de fecha permite encontrar y cobrar ventas pendientes de días anteriores. La opción de comprobante registra la solicitud del cliente. La emisión tributaria queda para su corte.
+**Seleccionar todas las pendientes** incluye todas las páginas de hoy en el momento de pulsar el botón. Úsalo solo si todas corresponden al mismo cobro. Puedes desmarcar filas o usar **Limpiar selección**. El máximo por cobro es de 100 filas.
+
+Cuando recibas el dinero, selecciona **Pago recibido** y verifica el importe que muestra la confirmación. La venta cambia a **Cobrada**. Esta acción registra el pago completo y el usuario que lo confirmó. Repetir la acción devuelve el pago existente y conserva el saldo de inventario. Las ventas previamente pagadas mantienen su estado.
+
+La lista muestra por defecto el día comercial de Lima y ordena por ID descendente. El selector permite consultar días anteriores.
 
 | Método | Ruta | Resultado |
 | --- | --- | --- |

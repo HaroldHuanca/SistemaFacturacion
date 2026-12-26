@@ -151,7 +151,11 @@ class CopiarCatalogo extends Command
         if (! $empresa && $aplicar) {
             $empresa = $dst->table('tbl_empresa')->insertGetId(['ruc' => '20123456786', 'razon_social' => 'Emisor ficticio de pruebas', 'direccion' => 'Av. Ficticia 123', 'ubigeo' => '150101', 'departamento' => 'LIMA', 'provincia' => 'LIMA', 'distrito' => 'LIMA']);
         }
-        foreach (['B001' => 3, 'F001' => 1] as $serie => $tipo) {
+        foreach (['B001' => 3, 'F001' => 1, 'BC01' => 7, 'FC01' => 7] as $serie => $tipo) {
+            if ($tipo === 7 && $dst->table('tbl_series')->where(['id_empresa' => $empresa, 'tipo' => 7, 'activo' => true])
+                ->where('serie', 'like', $serie[0].'%')->where('serie', '<>', $serie)->exists()) {
+                throw new RuntimeException("Ya existe otra serie activa para el prefijo de $serie. Revisa la configuración.");
+            }
             $actual = $dst->table('tbl_series')->where('serie', $serie)->get();
             if ($actual->isNotEmpty()) {
                 $fila = $actual->first();

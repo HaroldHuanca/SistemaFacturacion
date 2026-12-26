@@ -7,8 +7,8 @@ import Swal from 'sweetalert2'
 import { confirmar } from './feedback'
 
 type RespuestaBeta = { resultado: string; codigo: string | null; mensaje: string | null }
-type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; beta_producto_no_admitido: boolean; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
-const columnas = ['Venta', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal', 'Acciones']
+type Venta = { folio: string | null; motivo_nota: string | null; id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; beta_producto_no_admitido: boolean; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
+const columnas = ['Venta', 'Comprobante', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal', 'Acciones']
 const estadosBeta: Record<string, { titulo: string; icono: 'success' | 'warning' | 'error' | 'info'; clase: string }> = {
     aceptado: { titulo: 'Enviado a SUNAT Beta', icono: 'success', clase: 'text-teal-800' },
     observado: { titulo: 'Aceptado en Beta con observaciones', icono: 'warning', clase: 'text-amber-900' },
@@ -179,6 +179,7 @@ onUnmounted(() => window.clearInterval(timer))
                 <tbody role="rowgroup" class="divide-y divide-slate-200">
                     <tr role="row" v-for="venta in historial?.data" :key="venta.id">
                         <td role="cell" class="p-3 font-medium" data-etiqueta="Venta">#{{ venta.id }} <span v-if="venta.id_cierre" class="text-xs text-slate-600">Cierre interno</span></td>
+                        <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Comprobante"><strong>{{ venta.folio ?? 'Sin emitir' }}</strong></td>
                         <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Fecha">{{ venta.fecha_hora.slice(0, 19) }}</td>
                         <td role="cell" class="p-3" data-etiqueta="Cliente">{{ venta.cliente ?? 'Sin cliente identificado' }}</td>
                         <td role="cell" class="p-3" data-etiqueta="Líneas">{{ venta.lineas }}</td>
@@ -186,7 +187,11 @@ onUnmounted(() => window.clearInterval(timer))
                         <td role="cell" class="whitespace-nowrap p-3" data-etiqueta="Cobrado">S/ {{ venta.cobrado }}
                             <span v-if="Number(venta.reembolsado) > 0" class="block text-sm text-amber-900">Devuelto S/ {{ venta.reembolsado }}</span>
                         </td>
-                        <td role="cell" class="p-3" data-etiqueta="Estado">{{ venta.estado }}</td>
+                        <td role="cell" class="p-3" data-etiqueta="Estado">
+                            {{ venta.motivo_nota === '01' ? 'Operación anulada por nota' :
+                                venta.motivo_nota === '06' ? 'Devolución total' :
+                                venta.motivo_nota === '07' ? 'Devolución por ítem' : venta.estado }}
+                        </td>
                         <td role="cell" class="min-w-48 p-3" data-etiqueta="Estado fiscal">
                             <template v-if="venta.respuesta_beta">
                                 <strong :class="estadoBeta(venta.respuesta_beta.resultado).clase">{{ estadoBeta(venta.respuesta_beta.resultado).titulo }}</strong>

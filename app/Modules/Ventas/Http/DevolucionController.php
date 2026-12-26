@@ -18,6 +18,7 @@ class DevolucionController
         $datos = $request->validate([
             'solicitud_id' => ['required', 'uuid:4'],
             'total' => ['required', 'boolean'],
+            'anulacion' => ['sometimes', 'boolean'],
             'motivo' => ['required', 'string', 'max:255'],
             'reembolso_confirmado' => ['required', 'accepted'],
             'importe_confirmado' => ['required', 'string', 'regex:/\A\d{1,10}\.\d{2}\z/', 'numeric', 'gt:0'],

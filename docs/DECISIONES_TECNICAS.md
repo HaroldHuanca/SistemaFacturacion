@@ -44,3 +44,11 @@ El endpoint autenticado `POST /api/v1/comprobantes/{comprobante}/ticket` compart
 ## Traslado de catálogos entre instalaciones
 
 La transferencia de productos se ejecuta explícitamente con `tienda:copiar-catalogo`, separada de las migraciones de estructura. Las claves locales se reasignan en el destino y los saldos iniciales producen movimientos independientes. Las series de prueba mantienen su numeración local. En instalaciones con catálogo mixto se restringen también los envíos manuales de Beta a comprobantes con líneas exclusivamente de productos PILOTO-, manteniendo la confirmación del operador.
+
+### Notas de crédito en el piloto Beta
+
+El tipo 07 mantiene correlativos independientes por serie y emisor. El piloto usa BC01 para boletas y FC01 para facturas. El motivo 01 requiere anulación íntegra sin devoluciones anteriores. Los motivos 06 y 07 distinguen devolución total y por ítem. El envío manual requiere un original aceptado u observado en Beta con productos ficticios. Una respuesta incierta bloquea el reenvío. La descarga administrativa verifica la ruta del CDR y su SHA-256.
+
+### Cantidad de las capturas pendientes
+
+La edición bloquea el almacén y la captura en el mismo orden que el cobro. Conserva la salida original y registra cada diferencia como ajuste de inventario vinculado por auditoría. La anulación comprueba la suma de la salida y los ajustes para reponer la cantidad vigente. El cobro web envía el total confirmado para detectar cambios concurrentes dentro de la transacción.

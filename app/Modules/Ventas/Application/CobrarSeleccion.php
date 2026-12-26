@@ -8,13 +8,13 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class CobrarSeleccion
 {
-    public function ejecutar(array $ids, string $uuid, int $actor, ConfirmarCobroIndividual $confirmar, CobrarLineas $cobrarLineas): array
+    public function ejecutar(array $ids, string $uuid, int $actor, ConfirmarCobroIndividual $confirmar, CobrarLineas $cobrarLineas, ?string $totalConfirmado = null): array
     {
         $ids = array_map('intval', $ids);
         $uuid = strtolower($uuid);
         if (DB::table('tbl_venta_individual')->whereIn('id', $ids)->whereNull('id_venta')->exists()
             || DB::table('tbl_cobro_lineas')->whereIn('id_linea', $ids)->exists()) {
-            return $cobrarLineas->ejecutar($ids, $uuid, $actor);
+            return $cobrarLineas->ejecutar($ids, $uuid, $actor, $totalConfirmado);
         }
 
         return DB::transaction(function () use ($ids, $uuid, $actor, $confirmar) {

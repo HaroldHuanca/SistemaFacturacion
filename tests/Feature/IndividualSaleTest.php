@@ -17,6 +17,7 @@ class IndividualSaleTest extends TestCase
         $this->get('/ventas-individuales')->assertRedirect('/acceso');
         $this->getJson(self::URL)->assertUnauthorized();
         $this->postJson(self::URL)->assertUnauthorized();
+        $this->postJson(self::URL.'/1/cantidad')->assertUnauthorized();
     }
 
     public function test_uuid_precision_and_separate_cash_confirmation_are_validated(): void
@@ -30,6 +31,8 @@ class IndividualSaleTest extends TestCase
             'solicitud_id' => 'no-es-uuid',
             'efectivo_confirmado' => false,
         ])->assertUnprocessable()->assertJsonValidationErrors(['cantidad', 'solicitud_id']);
+        $this->postJson(self::URL.'/1/cantidad', ['anterior' => '0', 'cantidad' => '1.1234'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['anterior', 'cantidad']);
         $this->postJson(self::URL.'/1/cobro', ['efectivo_confirmado' => false])
             ->assertUnprocessable()->assertJsonValidationErrors('efectivo_confirmado');
         $this->postJson(self::URL, [

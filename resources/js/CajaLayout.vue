@@ -14,6 +14,7 @@ const items = [
     { url: '/ventas-individuales', texto: 'Ventas individuales', icono: ShoppingBag },
     { url: '/ventas', texto: 'Ventas', icono: Receipt },
     { url: '/ventas/historial', texto: 'Historial de ventas', icono: ClipboardList, secundario: true },
+    { url: '/ventas/notas', texto: 'Notas de crédito', icono: Receipt, secundario: true, administrador: true },
     { url: '/compras', texto: 'Compras', icono: Truck, administrador: true },
     { url: '/compras/historial', texto: 'Historial de compras', icono: ClipboardList, secundario: true, administrador: true },
     { url: '/productos', texto: 'Productos', icono: Package },

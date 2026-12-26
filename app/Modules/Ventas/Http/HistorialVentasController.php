@@ -42,6 +42,11 @@ class HistorialVentasController
                     JOIN tbl_comprobante_ventas cv ON cv.id_comprobante = d.id_comprobante_original
                     WHERE cv.id_venta = v.id) AS reembolsado'
                 : '0 AS reembolsado')
+            ->selectRaw(Schema::hasTable('tbl_devoluciones')
+                ? "(SELECT MIN(d.codigo_motivo) FROM tbl_devoluciones d
+                    JOIN tbl_comprobante_ventas cv ON cv.id_comprobante = d.id_comprobante_original
+                    WHERE cv.id_venta = v.id) AS motivo_nota"
+                : 'NULL AS motivo_nota')
             ->selectRaw('CASE WHEN v.estado = 1 AND v.id_cierre IS NULL AND (v.solicitud_directa_id IS NOT NULL OR v.tipo_comprobante_solicitado = 3) THEN 1 ELSE 0 END AS enviable_beta')
             ->when(isset($filtros['fecha']), function ($query) use ($filtros) {
                 $dia = Carbon::parse($filtros['fecha'], 'America/Lima')->startOfDay();
@@ -51,6 +56,11 @@ class HistorialVentasController
             ->orderByDesc('v.id')->paginate(25);
 
         $comprobantes = $ventas->getCollection()->pluck('comprobante')->filter()->unique()->values();
+        $folios = $comprobantes->isEmpty() ? collect() : DB::table('tbl_comprobantes as doc')
+            ->join('tbl_series as s', 's.id', '=', 'doc.id_serie')
+            ->whereIn('doc.id', $comprobantes)
+            ->get(['doc.id', 's.serie', 'doc.correlativo'])
+            ->mapWithKeys(fn ($doc) => [$doc->id => $doc->serie.'-'.$doc->correlativo]);
         $respuestasBeta = collect();
         if ($comprobantes->isNotEmpty() && Schema::hasTable('tbl_envios_sunat_beta')) {
             $ultimos = DB::table('tbl_envios_sunat_beta')->whereIn('id_comprobante', $comprobantes)
@@ -61,7 +71,8 @@ class HistorialVentasController
         $beta = (int) $request->user()->rol === User::ADMINISTRADOR && EnviarComprobanteBeta::habilitado();
         $pruebas = $beta && $comprobantes->isNotEmpty()
             ? EnviarComprobanteBeta::comprobantesDePrueba($comprobantes->all()) : [];
-        $ventas->through(function ($venta) use ($respuestasBeta, $pruebas, $beta) {
+        $ventas->through(function ($venta) use ($respuestasBeta, $pruebas, $beta, $folios) {
+            $venta->folio = $folios->get($venta->comprobante);
             $venta->beta_producto_no_admitido = $beta && $venta->comprobante && $venta->enviable_beta
                 && ! in_array((int) $venta->comprobante, $pruebas, true);
             if (! $beta || ! $venta->comprobante || $venta->beta_producto_no_admitido) {

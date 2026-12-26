@@ -112,14 +112,26 @@ class AnularVentaIndividual
         $saldo = DB::table('tbl_existencias')->where($clave)->lockForUpdate()->first();
         $original = DB::table('tbl_movimientos_inventario')->where($clave)
             ->where(['id_venta_individual' => $linea->id, 'tipo' => 1])->lockForUpdate()->first();
-        abort_unless($saldo && $original && BigDecimal::of($original->cantidad)->negated()->isEqualTo($linea->cantidad_base),
+        abort_unless($saldo && $original, 409, 'Falta el movimiento de la venta.');
+        $cantidad = BigDecimal::of($original->cantidad)->negated();
+        $ajustes = DB::table('tbl_auditoria')->where([
+            'entidad' => 'tbl_venta_individual', 'id_entidad' => (string) $linea->id, 'accion' => 'CAMBIAR_CANTIDAD',
+        ])->pluck('detalle')->map(fn ($detalle) => json_decode($detalle, true, flags: JSON_THROW_ON_ERROR)['id_movimiento']);
+        if ($ajustes->isNotEmpty()) {
+            $movimientos = DB::table('tbl_movimientos_inventario')->where($clave)->where('tipo', 4)
+                ->whereIn('id', $ajustes)->lockForUpdate()->pluck('cantidad');
+            abort_if($movimientos->count() !== $ajustes->count(), 409, 'Faltan ajustes de la captura.');
+            foreach ($movimientos as $ajuste) {
+                $cantidad = $cantidad->minus($ajuste);
+            }
+        }
+        abort_unless($cantidad->isEqualTo($linea->cantidad_base),
             409, 'El movimiento original de inventario requiere revisión.');
         $reverso = DB::table('tbl_movimientos_inventario')->where('id_reverso_de', $original->id)->lockForUpdate()->value('id');
         if ($repetida && $reverso) {
             return (int) $reverso;
         }
         abort_if($repetida || $reverso, 409, 'El reverso de inventario requiere revisión.');
-        $cantidad = BigDecimal::of($original->cantidad)->negated();
         $posterior = $cantidad->plus($saldo->cantidad);
         abort_if($posterior->isGreaterThan('999999.999'), 409, 'La reposición excede el rango del saldo de inventario.');
 

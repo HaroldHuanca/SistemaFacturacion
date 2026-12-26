@@ -8,9 +8,9 @@ import Decimal from 'decimal.js'
 import { avisoSonoro, confirmar } from './feedback'
 import { sugerirPresentaciones, textoPresentacion, type PresentacionSugerida } from './sugerencias'
 
-type Sale = { id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean; afectacion: number; id_cobro: number | null; folio: string | null }
-type Page<T> = { aviso_usb: number | null; audio_aviso_usb: boolean; data: T[]; current_page: number; last_page: number; total: number }
-type Group = { ventas: number[]; solicitud_id: string }
+type Sale = { id_venta: number | null; id: number; descripcion_producto: string; nombre_presentacion: string; cantidad: string; importe: string; fecha_hora: string; estado: number; cobrada: number; anulada: number; anulable: number; importe_anulacion: string; lineas_anulacion: number; seleccionable: boolean; afectacion: number; id_cobro: number | null; folio: string | null }
+type Page<T> = { hoy: boolean; aviso_usb: number | null; audio_aviso_usb: boolean; data: T[]; current_page: number; last_page: number; total: number }
+type Group = { total_confirmado?: string; ventas: number[]; solicitud_id: string }
 type Pending = { lectura_usb?: number; presentacion: number; cantidad: string; solicita_comprobante: boolean | null; solicitud_id: string }
 
 const salePath = '/api/v1/ventas-individuales'
@@ -34,10 +34,6 @@ const reason = ref('')
 const refunded = ref(false)
 
 const buscador = ref<{ focus: () => void }>()
-const presentacion = ref<PresentacionSugerida>()
-const campoCantidad = ref<HTMLInputElement>()
-const quantity = ref('1')
-const receipt = ref<'pendiente' | 'si' | 'no'>('pendiente')
 const date = ref('')
 const appliedDate = ref('')
 const sales = ref<Page<Sale>>()
@@ -61,7 +57,7 @@ class RequestError extends Error {
     }
 }
 
-async function request<T>(path: string, body?: Pending | Group | { efectivo_confirmado: true } | { reembolso_confirmado?: true; motivo: string }): Promise<T> {
+async function request<T>(path: string, body?: { cantidad: string; anterior: string } | Pending | Group | { efectivo_confirmado: true } | { reembolso_confirmado?: true; motivo: string }): Promise<T> {
     const response = await fetch(path, {
         method: body ? 'POST' : 'GET',
         signal: AbortSignal.timeout(15000),
@@ -94,18 +90,6 @@ async function run(action: () => Promise<void>) {
     }
 }
 
-async function elegirPresentacion(item: PresentacionSugerida) {
-    presentacion.value = item
-    quantity.value = item.unidad_fraccionable ? '' : '1'
-    receipt.value = 'pendiente'
-    if (!item.unidad_fraccionable) {
-        await submit()
-    } else {
-        await nextTick()
-        campoCantidad.value?.focus()
-    }
-}
-
 async function refreshSales(page = 1, automatic = false) {
     const parameters = new URLSearchParams({ page: String(page) })
     if (appliedDate.value) parameters.set('fecha', appliedDate.value)
@@ -123,6 +107,7 @@ async function refreshSales(page = 1, automatic = false) {
     if (!group.value) {
         for (const venta of data.data) {
             if (!venta.seleccionable) delete marks.value[venta.id]
+            else if (Object.hasOwn(marks.value, venta.id)) marks.value[venta.id] = venta.importe
         }
     }
 }
@@ -140,14 +125,14 @@ function clearPending() {
     pending.value = undefined
 }
 
-function submit() {
+function submit(item?: PresentacionSugerida) {
     return run(async () => {
         const retrying = !!pending.value
         if (!pending.value) {
-            if (!presentacion.value) return
+            if (!item) return
             const payload: Pending = {
-                presentacion: presentacion.value.id, cantidad: quantity.value,
-                solicita_comprobante: receipt.value === 'pendiente' ? null : receipt.value === 'si',
+                presentacion: item.id, cantidad: '1.00',
+                solicita_comprobante: null,
                 solicitud_id: uuid(),
             }
             sessionStorage.setItem(storageKey, JSON.stringify(payload))
@@ -164,7 +149,6 @@ function submit() {
             throw failure
         }
         clearPending()
-        presentacion.value = undefined
         message.value = 'Venta #' + result.id + ' registrada por S/ ' + result.importe + '.'
         avisoSonoro('success')
         date.value = appliedDate.value = ''
@@ -183,11 +167,43 @@ function toggle(sale: Sale) {
     else marks.value[sale.id] = sale.importe
 }
 
+function selectAll() {
+    return run(async () => {
+        const params = new URLSearchParams({ pendientes: '1', fecha: appliedDate.value })
+        const rows = await request<Pick<Sale, 'id' | 'importe'>[]>(salePath + '?' + params)
+        marks.value = Object.fromEntries(rows.map(row => [row.id, row.importe]))
+        if (!rows.length) message.value = 'No hay capturas pendientes de hoy.'
+    })
+}
+
+async function editQuantity(sale: Sale) {
+    if (!selectable(sale)) return
+    const result = await Swal.fire({
+        title: 'Cambiar cantidad', text: sale.descripcion_producto + ' · ' + sale.nombre_presentacion,
+        input: 'text', inputValue: new Decimal(sale.cantidad).toString(),
+        inputAttributes: { inputmode: 'decimal', maxlength: '10' },
+        showCancelButton: true, cancelButtonText: 'Cancelar', confirmButtonText: 'Guardar',
+        didOpen: () => Swal.getInput()?.select(),
+        inputValidator: value => /^\d{1,6}([.,]\d{1,3})?$/.test(value) && Number(value.replace(',', '.')) > 0
+            ? undefined : 'Ingresa una cantidad positiva con hasta tres decimales.',
+    })
+    if (!result.isConfirmed) return
+    await run(async () => {
+        const data = await request<{ importe: string; advertencia_stock: boolean; stock_posterior?: string }>(
+            salePath + '/' + sale.id + '/cantidad', { cantidad: result.value.replace(',', '.'), anterior: sale.cantidad })
+        if (Object.hasOwn(marks.value, sale.id)) marks.value[sale.id] = data.importe
+        if (data.advertencia_stock) warning.value = 'El saldo quedó negativo (' + data.stock_posterior + ').'
+        message.value = 'Cantidad actualizada · S/ ' + data.importe
+        await refreshSales(sales.value?.current_page)
+    })
+}
+
 async function collectSelection() {
     if (!group.value) {
         const ids = Object.keys(marks.value).map(Number)
-        if (!ids.length || !await confirmar('Pago recibido', 'Confirma que recibiste S/ ' + selectedTotal.value + ' en efectivo por esta venta.', 'Pago recibido')) return
-        group.value = { ventas: ids, solicitud_id: uuid() }
+        const total = selectedTotal.value
+        if (!ids.length || !await confirmar('Pago recibido', 'Confirma que recibiste S/ ' + total + ' en efectivo por esta venta.', 'Pago recibido')) return
+        group.value = { ventas: ids, total_confirmado: total, solicitud_id: uuid() }
         sessionStorage.setItem(groupKey, JSON.stringify(group.value))
     }
 
@@ -297,31 +313,17 @@ onUnmounted(() => window.clearInterval(timer))
 
         <BusquedaSugerida ref="buscador" class="caja-buscador mt-4" etiqueta="Buscar producto por nombre o código"
             :buscar="sugerirPresentaciones" :texto="textoPresentacion" :disabled="busy || !!pending"
-            @seleccionar="elegirPresentacion" @sin-resultados="productoNoEncontrado" @error="error = $event" />
+            @seleccionar="submit" @sin-resultados="productoNoEncontrado" @error="error = $event" />
         <section v-if="pending" class="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
             <h2 class="text-xl font-semibold">Confirmación pendiente</h2>
             <p class="my-3">Reintenta la misma solicitud para confirmar el resultado antes de registrar otra venta en esta pestaña.</p>
             <Accion icono="reintentar" etiqueta="Reintentar solicitud" texto :disabled="busy" @click="submit()" />
         </section>
 
-        <section v-else-if="presentacion" class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
-            <div class="flex items-center justify-between"><h2 class="font-semibold">Completar venta</h2>
-                <Accion icono="cancelar" etiqueta="Cerrar" @click="presentacion = undefined; buscador?.focus()" /></div>
-            <form class="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2" @submit.prevent="submit()">
-                <h3 class="font-semibold sm:col-span-2">{{ presentacion.descripcion }} · {{ presentacion.nombre }} · S/ {{ presentacion.precio_venta }}</h3>
-                <label>Cantidad<input ref="campoCantidad" v-model="quantity" class="access-input mt-1" inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,3})?" required></label>
-                <label>¿Solicitó comprobante?
-                    <select v-model="receipt" class="access-input mt-1">
-                        <option value="pendiente">Por confirmar</option><option value="si">Sí</option><option value="no">No</option>
-                    </select>
-                </label>
-                <Accion icono="verificar" etiqueta="Registrar venta" tipo="submit" texto estilo="primario" :disabled="busy" class="justify-self-start" />
-            </form>
-        </section>
-
         <section class="mt-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-xl font-semibold">{{ appliedDate ? 'Ventas del ' + appliedDate : 'Ventas de hoy' }}</h2>
+                <Accion v-if="sales?.hoy && !group" icono="verificar" etiqueta="Seleccionar todas las pendientes" texto :disabled="busy" @click="selectAll" />
                 <form class="flex flex-wrap items-end gap-3" @submit.prevent="run(async () => { if (appliedDate !== date) marks = {}; appliedDate = date; await refreshSales() })">
                     <label>Fecha (opcional)<input v-model="date" class="access-input mt-1" type="date"></label>
                     <Accion icono="actualizar" etiqueta="Actualizar" tipo="submit" :disabled="busy" />
@@ -356,6 +358,7 @@ onUnmounted(() => window.clearInterval(timer))
                             <td role="cell" class="p-3" data-etiqueta="Cantidad">{{ sale.cantidad }}</td><td role="cell" class="p-3 font-semibold" data-etiqueta="Importe">S/ {{ sale.importe }}</td>
                             <td role="cell" class="p-3" data-etiqueta="Estado"><span class="whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold" :class="sale.anulada || sale.estado === 2 ? 'bg-slate-100 text-slate-700' : sale.cobrada ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'">{{ sale.anulada || sale.estado === 2 ? 'Anulada' : sale.cobrada ? 'Cobrada' : 'Pendiente' }}</span></td>
                             <td role="cell" class="p-3" data-etiqueta="Acción">
+                                <Accion v-if="sale.seleccionable && sale.id_venta === null && !sale.id_cobro" icono="editar" etiqueta="Cambiar cantidad" :disabled="busy || !!group" @click.stop="editQuantity(sale)" />
                                 <Accion icono="tachar" etiqueta="Quitar captura" estilo="peligro" v-if="canVoid && sale.anulable && !sale.cobrada" :disabled="busy" @click.stop="beginVoid(sale)" />
                                 <Accion icono="historial" :etiqueta="'Ver comprobante ' + sale.folio + ' en el historial'" texto v-else-if="sale.folio" href="/ventas/historial" @click.stop>{{ sale.folio }}</Accion>
                                 <span v-else-if="selectable(sale)" class="text-xs text-slate-600">Seleccionar para cobrar</span>
@@ -374,7 +377,9 @@ onUnmounted(() => window.clearInterval(timer))
         <div v-if="selectedCount || group" class="caja-bar z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-300 bg-teal-50 p-4 shadow-sm">
             <strong v-if="!group" class="text-lg tabular-nums">{{ selectedCount }} seleccionadas · S/ {{ selectedTotal }}</strong>
             <span v-else>Hay un cobro pendiente de confirmación.</span>
-            <Accion icono="pago" :etiqueta="group ? 'Reintentar cobro' : 'Pago recibido'" texto estilo="primario" :disabled="busy" @click="collectSelection" />
+            <Accion v-if="!group" icono="cancelar" etiqueta="Limpiar selección" texto :disabled="busy" @click="marks = {}" />
+            <span v-if="selectedCount > 100" role="alert">El cobro admite hasta 100 filas. Desmarca las restantes.</span>
+            <Accion icono="pago" :etiqueta="group ? 'Reintentar cobro' : 'Pago recibido'" texto estilo="primario" :disabled="busy || selectedCount > 100" @click="collectSelection" />
         </div>
     </main>
 </template>

@@ -26,7 +26,26 @@ class RegistrarDevolucion
             ->join('tbl_series as s', 's.id', '=', 'c.id_serie')->where('d.id_comprobante_original', $id)
             ->orderByDesc('d.id')->get(['d.id_nota', 'd.reembolso', 'd.fecha_hora', 'd.codigo_motivo', 's.serie', 'c.correlativo']);
 
+        $beta = EnviarComprobanteBeta::habilitado();
+        $enviable = $beta && EnviarComprobanteBeta::comprobantesDePrueba([$id])
+            && DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)
+                ->whereIn('resultado', ['aceptado', 'observado'])->exists();
+        if ($beta && $notas->isNotEmpty()) {
+            $ultimos = DB::table('tbl_envios_sunat_beta')->whereIn('id_comprobante', $notas->pluck('id_nota'))
+                ->selectRaw('MAX(id) as id')->groupBy('id_comprobante');
+            $respuestas = DB::table('tbl_envios_sunat_beta')->whereIn('id', $ultimos)
+                ->get(['id_comprobante', 'resultado', 'codigo', 'mensaje', 'ruta_cdr'])->keyBy('id_comprobante');
+            foreach ($notas as $nota) {
+                $respuesta = $respuestas->get($nota->id_nota);
+                $nota->beta = $respuesta ? [
+                    'resultado' => $respuesta->resultado, 'codigo' => $respuesta->codigo,
+                    'mensaje' => $respuesta->mensaje, 'cdr' => (bool) $respuesta->ruta_cdr,
+                ] : null;
+            }
+        }
+
         return [
+            'enviable_beta' => $enviable,
             'original' => $original->serie.'-'.$original->correlativo,
             'aceptado' => $this->aceptado($original),
             'lineas' => $lineas->map(fn ($fila) => [
@@ -34,6 +53,7 @@ class RegistrarDevolucion
                 'disponible' => (string) BigDecimal::of($fila->cantidad)->minus($fila->devuelta),
                 'importe_disponible' => (string) BigDecimal::of($fila->importe)->minus($fila->reembolsado),
                 'unidad' => $fila->codigo_unidad,
+                'factor' => $fila->factor_conversion, 'fraccionable' => (bool) $fila->fraccionable,
                 'importe_original' => $fila->importe,
             ])->values(),
             'notas' => $notas,
@@ -69,6 +89,11 @@ class RegistrarDevolucion
             foreach ($solicitadas->sortKeys() as $lineaId => $pedido) {
                 $fila = $disponibles->get($lineaId);
                 $cantidad = BigDecimal::of($pedido['cantidad']);
+                abort_if($fila->factor_conversion === null || $fila->fraccionable === null, 409, 'Revisa la unidad y presentación originales.');
+                $base = $cantidad->multipliedBy($fila->factor_conversion);
+                $escala = $fila->fraccionable ? 3 : 0;
+                abort_unless($base->isPositive() && $base->isEqualTo($base->toScale($escala, RoundingMode::Down)),
+                    422, 'La cantidad devuelta es incompatible con la unidad base de '.$fila->descripcion.'.');
                 $originalCantidad = BigDecimal::of($fila->cantidad);
                 $acumulado = $cantidad->plus($fila->devuelta);
                 abort_if($acumulado->isGreaterThan($originalCantidad), 422, 'La cantidad supera el saldo de '.$fila->descripcion.'.');
@@ -100,7 +125,9 @@ class RegistrarDevolucion
             abort_if($total->plus($pagadoDevuelto)->isGreaterThan($pago->importe), 409, 'El importe supera el saldo del pago original.');
 
             $fecha = now('America/Lima');
-            $codigo = $completa ? '06' : '07';
+            $anular = $datos['anulacion'] ?? false;
+            abort_if($anular && (! $datos['total'] || ! $completa), 422, 'La anulación exige la operación íntegra.');
+            $codigo = $anular ? '01' : ($completa ? '06' : '07');
             $nota = $this->guardarNota($original, $fecha, $codigo, $datos['motivo'], $total, $igv, $bases, $detalles);
             $devolucion = DB::table('tbl_devoluciones')->insertGetId([
                 'solicitud_id' => $datos['solicitud_id'], 'huella' => $huella, 'id_comprobante_original' => $id,
@@ -149,7 +176,10 @@ class RegistrarDevolucion
             ->selectRaw('id_detalle_original, SUM(cantidad) cantidad, SUM(igv) igv, SUM(importe) importe');
 
         return DB::table('tbl_comprobante_detalles as d')->leftJoinSub($devueltas, 'r', 'r.id_detalle_original', '=', 'd.id')
-            ->where('d.id_comprobante', $id)->orderBy('d.id')->select('d.*')
+            ->leftJoin('tbl_venta_individual as i', 'i.id', '=', 'd.id_venta_individual')
+            ->leftJoin('tbl_productos as p', 'p.id', '=', 'i.id_producto')
+            ->leftJoin('tbl_unidades as u', 'u.id', '=', 'p.id_unidad')
+            ->where('d.id_comprobante', $id)->orderBy('d.id')->select('d.*', 'i.factor_conversion', 'u.fraccionable')
             ->selectRaw('COALESCE(r.cantidad,0) devuelta, COALESCE(r.igv,0) igv_devuelto, COALESCE(r.importe,0) reembolsado')
             ->get()->keyBy('id');
     }

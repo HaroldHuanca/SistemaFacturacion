@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+**Ventas individuales web.** Las capturas comienzan en 1.00. Se pueden editar cantidades pendientes y seleccionar las capturas de hoy entre páginas. Se verificó el flujo en MariaDB aislada. Queda la prueba visual en caja. [Guía](VENTAS_INDIVIDUALES.md).
+
 **Lectores USB.** El gestor muestra una fila por lector conectado y conserva los vínculos sin detección en una sección desplegable. Las pruebas cubren la recuperación de vínculos anteriores al reiniciar. Queda probar la captura del f219 tras reiniciar la caja en el equipo físico. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
 
 El módulo **Impresoras** permite al administrador elegir una cola de CUPS y guardar el formato de impresión directa. La caja muestra avisos ante fallos de cola y estados que informa el controlador. Queda pendiente probar la impresora física. [Impresión](COMPROBANTES_LOCALES.md#imprimir-ticket-en-la-caja).
@@ -10,7 +12,7 @@ Android incluye búsqueda de caja en la LAN, configuración manual de respaldo, 
 
 La interfaz web unifica las acciones con iconos Lucide, nombres accesibles y ayuda al pasar el cursor o enfocar con el teclado. El historial y las ventas individuales muestran las filas como fichas en pantallas estrechas para tener los importes y las acciones a la vista.
 
-Historial de ventas permite registrar devoluciones totales y parciales sobre boletas y facturas aceptadas. Registra el efectivo devuelto, repone las unidades aptas para venta y genera una nota de crédito XML con impresión A4 y 58 mm. Para el piloto se requiere aplicar la migración y configurar las series de notas. Queda pendiente enviar las notas y guardar su CDR. [Devoluciones y correcciones fiscales](COMPROBANTES_LOCALES.md#devoluciones-y-correcciones-fiscales).
+Historial de ventas permite registrar devoluciones totales y parciales sobre boletas y facturas aceptadas. Registra el efectivo devuelto, repone las unidades aptas para venta y genera una nota de crédito XML con impresión A4 y 58 mm. Para el piloto se requiere aplicar la migración y configurar las series de notas. El historial permite anular la operación completa, enviar notas a Beta y descargar su CDR. En el piloto ficticio, Beta aceptó BC01-1 por devolución parcial de B001-2 y FC01-1 por devolución total de F001-1. También consta la aceptación de BC01-2 por anulación de B001-4 (01). El historial muestra el folio y la pantalla Notas de crédito permite buscar por serie o folio de ambos documentos. Queda pendiente revisar el canal de producción. [Devoluciones y correcciones fiscales](COMPROBANTES_LOCALES.md#devoluciones-y-correcciones-fiscales).
 
 El buscador de caja admite la ñ. Los administradores pueden anular capturas pendientes y devolver el importe completo de cobros individuales o conjuntos antes del cierre. [Ventas individuales](VENTAS_INDIVIDUALES.md).
 

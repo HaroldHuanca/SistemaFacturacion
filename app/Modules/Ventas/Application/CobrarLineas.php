@@ -10,13 +10,13 @@ class CobrarLineas
 {
     public function __construct(private GenerarBoletaDeCobro $boletas) {}
 
-    public function ejecutar(array $ids, string $uuid, int $actor): array
+    public function ejecutar(array $ids, string $uuid, int $actor, ?string $totalConfirmado = null): array
     {
         $ids = array_map('intval', $ids);
         sort($ids);
         $uuid = strtolower($uuid);
 
-        return DB::transaction(function () use ($ids, $uuid, $actor) {
+        return DB::transaction(function () use ($ids, $uuid, $actor, $totalConfirmado) {
             $almacen = DB::table('tbl_venta_individual')->where('id', $ids[0])->value('id_almacen');
             abort_unless($almacen, 409, 'La selección contiene una fila inexistente.');
             DB::table('tbl_almacenes')->lockForUpdate()->find($almacen);
@@ -48,6 +48,8 @@ class CobrarLineas
             $medio = DB::table('tbl_medios_pago')->where(['codigo' => 'EFECTIVO', 'habilitado' => 1])->sharedLock()->value('id');
             abort_unless($medio, 409, 'El cobro en efectivo está deshabilitado.');
             $total = $lineas->reduce(fn (BigDecimal $total, $linea) => $total->plus($linea->importe), BigDecimal::zero());
+            abort_if($totalConfirmado !== null && ! $total->isEqualTo($totalConfirmado), 409,
+                'El importe cambió en otra caja. Revisa las cantidades y vuelve a confirmar el pago.');
             if ($total->isGreaterThan('99999999.99')) {
                 throw new ConflictHttpException('El total supera el rango de un pago.');
             }

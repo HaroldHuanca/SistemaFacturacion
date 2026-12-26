@@ -55,18 +55,31 @@ class EnviarComprobanteBeta
 
     private function enviar(int $id, int $actor, ServicioSunatBeta $beta): array
     {
+        $documento = DB::table('tbl_comprobantes')->find($id);
+        abort_unless($documento, 404, 'Comprobante no disponible.');
+        $origen = $id;
+        if ((int) $documento->tipo === 7) {
+            $origen = (int) $documento->id_comprobante_referencia;
+            $vinculada = DB::table('tbl_devoluciones as d')
+                ->join('tbl_comprobantes as o', 'o.id', '=', 'd.id_comprobante_original')
+                ->where(['d.id_nota' => $id, 'o.id' => $origen, 'o.id_empresa' => $documento->id_empresa])
+                ->whereIn('o.tipo', [1, 3])->exists();
+            abort_unless($vinculada && DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $origen)
+                ->whereIn('resultado', ['aceptado', 'observado'])->exists(), 409,
+                'La nota requiere un comprobante original aceptado en Beta.');
+        }
         $registro = DB::table('tbl_comprobantes as c')
             ->join('tbl_series as s', 's.id', '=', 'c.id_serie')
             ->join('tbl_empresa as e', 'e.id', '=', 'c.id_empresa')
-            ->join('tbl_comprobante_ventas as cv', 'cv.id_comprobante', '=', 'c.id')
+            ->join('tbl_comprobante_ventas as cv', fn ($join) => $join->where('cv.id_comprobante', $origen))
             ->join('tbl_ventas as v', 'v.id', '=', 'cv.id_venta')
             ->where('c.id', $id)->whereNull('v.id_cierre')
             ->where(fn ($query) => $query->whereNotNull('v.solicitud_directa_id')->orWhere('v.tipo_comprobante_solicitado', 3))
-            ->where('v.estado', 1)->where('c.estado', 1)->whereIn('c.tipo', [1, 3])
+            ->where('v.estado', 1)->where('c.estado', 1)->whereIn('c.tipo', [1, 3, 7])
             ->first(['c.tipo', 'c.correlativo', 'c.fecha_emision', 'c.ruta_xml', 'c.hash_xml', 'c.tamano_xml', 's.serie', 'e.ruc']);
         abort_unless($registro && preg_match('/\A[0-9]{11}\z/', $registro->ruc)
             && preg_match('/\A[BF][A-Z0-9]{3}\z/', $registro->serie), 404, 'Comprobante local no disponible.');
-        abort_unless(self::comprobantesDePrueba([$id]), 409,
+        abort_unless(self::comprobantesDePrueba([$origen]), 409,
             'SUNAT Beta solo admite pruebas con productos ficticios PILOTO-.');
         $ultimo = DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)->latest('id')->first();
         if ($ultimo && in_array($ultimo->resultado, ['aceptado', 'observado'], true)) {
@@ -74,6 +87,8 @@ class EnviarComprobanteBeta
                 'resultado' => $ultimo->resultado, 'codigo' => $ultimo->codigo, 'mensaje' => $ultimo->mensaje, 'repetido' => true,
             ];
         }
+        abort_if((int) $documento->tipo === 7 && $ultimo?->resultado === 'incierto', 409,
+            'Confirma la respuesta anterior antes de volver a enviar la nota.');
         abort_if($ultimo?->resultado === 'en_curso', 409, 'El intento anterior quedó pendiente de revisión en la bitácora.');
         abort_unless(RutasComprobante::archivoValido($registro->ruta_xml, 'xml'), 409,
             'El comprobante no tiene un XML local.');

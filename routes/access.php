@@ -16,6 +16,7 @@ use App\Modules\Terceros\Http\TercerosController;
 use App\Modules\Ventas\Http\CierreCajaController;
 use App\Modules\Ventas\Http\DevolucionController;
 use App\Modules\Ventas\Http\HistorialVentasController;
+use App\Modules\Ventas\Http\NotasCreditoController;
 use App\Modules\Ventas\Http\SeriesDisponiblesController;
 use App\Modules\Ventas\Http\VentaDirectaController;
 use App\Modules\Ventas\Http\VentaIndividualController;
@@ -65,6 +66,7 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::post('/ventas', [VentaDirectaController::class, 'store']);
         Route::post('/ventas/{venta}/cobro', [VentaDirectaController::class, 'cobrar'])->whereNumber('venta');
         Route::post('/ventas/cierre', CierreCajaController::class)->middleware('can:ajustar-inventario');
+        Route::get('/ventas/notas', NotasCreditoController::class)->middleware('can:anular-venta-individual');
         Route::get('/ventas/series', SeriesDisponiblesController::class);
         Route::get('/impresoras/trabajo', [ImpresoraController::class, 'trabajo'])
             ->middleware('signed:relative')->name('impresion.trabajo');
@@ -72,6 +74,8 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::put('/impresoras', [ImpresoraController::class, 'guardar'])->middleware('can:gestionar-impresoras');
         Route::get('/comprobantes/sunat-beta/cola', [ColaSunatBetaController::class, 'estado']);
         Route::post('/comprobantes/sunat-beta/cola', [ColaSunatBetaController::class, 'reenviar'])->middleware('throttle:6,1');
+        Route::get('/comprobantes/{comprobante}/sunat-beta/cdr', [EnvioSunatBetaController::class, 'cdr'])
+            ->whereNumber('comprobante');
         Route::post('/comprobantes/{comprobante}/sunat-beta', EnvioSunatBetaController::class)
             ->whereNumber('comprobante')->middleware('throttle:6,1');
         Route::post('/comprobantes/{comprobante}/ticket', [ComprobanteLocalController::class, 'ticket'])
@@ -84,6 +88,7 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
             ->whereNumber('comprobante')->whereIn('formato', ['pdf', 'xml', 'pdf-a4', 'pdf-58']);
         Route::get('/ventas-individuales', [VentaIndividualController::class, 'index']);
         Route::post('/ventas-individuales', [VentaIndividualController::class, 'store']);
+        Route::post('/ventas-individuales/{venta}/cantidad', [VentaIndividualController::class, 'cantidad'])->whereNumber('venta');
         Route::post('/ventas-individuales/cobros', [VentaIndividualController::class, 'cobrarSeleccion']);
         Route::post('/ventas-individuales/{venta}/cobro', [VentaIndividualController::class, 'cobrar'])->whereNumber('venta');
         Route::post('/ventas-individuales/{venta}/anulacion', [VentaIndividualController::class, 'anular'])
@@ -134,6 +139,7 @@ Route::view('/proveedores', 'terceros', ['catalogo' => 'proveedores'])->middlewa
 
 Route::view('/ventas', 'ventas')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'cache.headers:no_store']);
 
+Route::view('/ventas/notas', 'notas-credito')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:anular-venta-individual', 'cache.headers:no_store']);
 Route::view('/ventas/historial', 'historial-ventas')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'cache.headers:no_store']);
 Route::view('/compras/historial', 'compras')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-compras', 'cache.headers:no_store']);
 

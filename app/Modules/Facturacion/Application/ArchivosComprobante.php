@@ -109,7 +109,7 @@ class ArchivosComprobante
         if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');
         }
-        if ($doc['tipo'] === 3 && config('comprobantes.beta_base') && RutasComprobante::entorno() === 'beta') {
+        if (in_array($doc['tipo'], [1, 3, 7], true) && config('comprobantes.beta_base') && RutasComprobante::entorno() === 'beta') {
             $base = DB::getDatabaseName();
             if (preg_match('/\A[a-zA-Z0-9_]+\z/', $base) && preg_match('/\A[0-9]{11}\z/', $doc['ruc'])) {
                 $directorio = storage_path('certificates/beta/'.$base.'/'.$doc['ruc']);

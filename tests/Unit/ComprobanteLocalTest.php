@@ -107,7 +107,7 @@ class ComprobanteLocalTest extends TestCase
         }
     }
 
-    public function test_firma_de_prueba_se_limita_a_boletas_de_la_base_beta_configurada(): void
+    public function test_firma_de_prueba_se_limita_a_la_base_beta_configurada(): void
     {
         $antes = storage_path();
         $temporal = sys_get_temp_dir().'/beta-'.bin2hex(random_bytes(8));
@@ -129,7 +129,17 @@ class ComprobanteLocalTest extends TestCase
             $xml = $archivos->xml($doc, $detalles);
             $this->assertStringContainsString('rsa-sha256', $xml);
             $this->assertTrue((new SignedXml)->verifyXml($xml));
-            $this->assertStringNotContainsString('SignatureValue', $archivos->xml($this->documento(1, 'F001'), $detalles));
+            $factura = $archivos->xml($this->documento(1, 'F001'), $detalles);
+            $this->assertTrue((new SignedXml)->verifyXml($factura));
+            foreach (['BC01' => 'B001-2', 'FC01' => 'F001-1'] as $serie => $folio) {
+                $nota = $archivos->xml($this->documento(7, $serie) + [
+                    'tipo_original' => $serie === 'BC01' ? '03' : '01', 'folio_original' => $folio,
+                    'codigo_motivo' => '01', 'motivo' => 'Anulación de prueba',
+                ], $detalles);
+                $this->assertTrue((new SignedXml)->verifyXml($nota));
+                $this->assertStringContainsString('<cbc:ResponseCode>01</cbc:ResponseCode>', $nota);
+                $this->assertStringContainsString('<cbc:ReferenceID>'.$folio.'</cbc:ReferenceID>', $nota);
+            }
             config(['comprobantes.beta_base' => 'otra_prueba']);
             $this->assertStringNotContainsString('SignatureValue', $archivos->xml($doc, $detalles));
             config(['comprobantes.beta_base' => $base]);
