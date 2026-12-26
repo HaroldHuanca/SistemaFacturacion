@@ -186,3 +186,31 @@ Después del alta del administrador se importaron las categorías, unidades, pro
 ## Anulación de ventas individuales en la web
 
 La acción **Quitar captura** abre el formulario de anulación en SweetAlert2. Se comprobó en Brave con datos simulados que cancelar no envía solicitudes, que «Otro motivo» exige una descripción y que confirmar genera una sola solicitud. Pasaron la compilación web y las cuatro pruebas de IndividualSaleTest.
+
+## Pruebas de series del 25/12/2026
+
+Se preparó una instancia local independiente en el puerto web 8011 para pruebas manuales de SUNAT Beta con datos ficticios. Se verificaron las series activas B001 (boleta) y F001 (factura), ambas con contador inicial cero. El lanzador privado solicita crear el administrador la primera vez y carga el catálogo ficticio. La preparación no realizó envíos. Queda comprobar la respuesta remota de cada tipo desde Historial de ventas. La base de revisión conserva sus datos y el envío a Beta deshabilitado.
+
+## Base de revisión y series locales del 25/12/2026
+
+La instalación de revisión utiliza el servicio local de MariaDB y el esquema `tienda_revision`. Se verificaron 16 migraciones aplicadas y se dieron de alta B001 y F001 con un emisor ficticio para pruebas locales. El controlador de ventas mostró el siguiente correlativo 1 en ambas. El lanzador privado de revisión lee la conexión del entorno de Laravel. La instancia de Beta permanece separada para evitar enviar datos del catálogo comercial.
+
+El lanzador local de Beta del puerto 8011 inicia la voz de caja para nuevas ventas individuales y mantiene los lectores USB desactivados. Se verificó el arranque del anunciador y pasaron las cuatro pruebas de audio. Queda comprobar la reproducción en los altavoces.
+
+## Catálogo en la instancia del puerto 8011
+
+La base de esta instancia ahora combina productos comerciales y ficticios. Se comprobó que el controlador de ventas devuelve B001 y F001 activas y que el inventario coincide con los movimientos. Los envíos de Beta se limitan a comprobantes de productos PILOTO- y requieren verificar que toda la operación sea ficticia. Sigue pendiente comprobar en la sesión del operador si se visualiza el selector de series.
+
+El [comando de copia local](IMPORTAR_CATALOGO_PILOTO.md#copiar-entre-dos-bases-locales-del-proyecto) permite añadir productos sin editar las migraciones. En MariaDB temporal se probaron la vista previa, la carga inicial con series y la repetición sin duplicar movimientos ni cambiar correlativos. Pasaron 47 pruebas de Laravel.
+
+## Serie en el cobro de ventas individuales
+
+El lanzador de Beta indica B001 y el cobro buscaba ese valor en el ID numérico. Ahora se busca por código para valores alfanuméricos y por ID para valores numéricos. Se exige una única coincidencia activa de boleta y emisor. En MariaDB aislada se validaron registro, cobro, reintento sin duplicar la boleta, habilitación en Historial de ventas y llamada SOAP simulada. Queda verificar la respuesta externa con datos ficticios.
+
+## Historial de comprobantes en Beta
+
+Para el administrador, el historial distingue el comprobante generado localmente sin enviar del bloqueado por incluir líneas fuera del catálogo ficticio. La acción de envío lleva texto visible. El estado fiscal persistido se conserva. Se verificaron ambos casos en una base aislada con respuesta SOAP simulada.
+
+## Firma de prueba del 25/12/2026
+
+SUNAT Beta aceptó con código 0 la boleta ficticia B001-2 reenviada con firma RSA-SHA256 después de la respuesta 2335 por ausencia de firma. Se conservó el XML anterior en el almacenamiento privado del piloto. Se verificaron la firma, el hash del XML y el hash del CDR. En la instancia del puerto 8011 se activó la firma de nuevas boletas para el emisor de prueba. Renovar el certificado antes del 25/12/2027 (hora de Lima). No se habilitó el envío automático.

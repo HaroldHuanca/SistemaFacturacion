@@ -127,3 +127,11 @@ Usa el nombre de tu base piloto. Ejecuta `php artisan config:clear`, recompila l
 La cola automática se limita a nuevas boletas del cliente habitual con productos de prueba cuyos códigos empiezan por `PILOTO-`. Cada entrada se intenta una vez y la bitácora registra la respuesta. Las fallas con resultado definido quedan pendientes para **Enviar todos los pendientes**. Los resultados inciertos quedan en **Para revisión**, porque la ausencia de un CDR también puede significar que se perdió la respuesta después de transmitir. Una interrupción del proceso deja la entrada en revisión cuando vence su reserva. La factura de prueba conserva su envío manual.
 
 Desde las 22:05, hora de Lima, la sesión web de un administrador muestra un aviso si aún hay boletas en cola, pendientes o por revisar. Si el navegador está cerrado, el aviso aparece al abrirlo después de esa hora. El botón reencola las pendientes en segundo plano. Beta está desactivado para el envío automático por defecto. El código usa el servicio Beta y conserva el estado fiscal de producción separado.
+
+### Firma de boletas en la instancia de prueba
+
+El servicio devolvió 2335 con el detalle «No signature in message!» para un XML sin firma. El mismo comprobante ficticio con firma XMLDSig RSA-SHA256 fue aceptado con código 0. La prueba corresponde a Beta y no valida la emisión en producción.
+
+Para las boletas, si la base coincide con SUNAT_BETA_BASE y el entorno es Beta, el backend busca un directorio privado `storage/certificates/beta/<base>/<RUC>/`. Si existe, usa el PKCS#12 autofirmado de pruebas `test.p12` y lee su contraseña del archivo privado `clave` sin salto de línea. El directorio debe ser exclusivo de la cuenta del servidor. Mantén ambos archivos fuera de Git y respáldalos de forma segura. Si el directorio existe pero falta alguno de los archivos o el certificado venció, la emisión se detiene para evitar producir XML sin firma. Renueva el certificado antes del vencimiento.
+
+Esta opción no cambia las facturas ni las notas. Firmar localmente no transmite documentos. Para enviar, comprueba que todos los datos sean ficticios y confirma la acción en Historial de ventas.

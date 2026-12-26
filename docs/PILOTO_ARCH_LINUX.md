@@ -152,7 +152,7 @@ ON DUPLICATE KEY UPDATE activo = 1;
 SELECT id, tipo, serie, contador FROM tbl_series WHERE id_empresa = @empresa;
 ```
 
-Las series nuevas parten de contador cero y el primer comprobante usa el número 1. Si hay varias series de boleta activas, coloca el **ID** de la elegida en `COMPROBANTES_SERIE_CAJA`. Crea un cliente ficticio con documento de tipo **RUC** desde **Clientes** para probar facturas. Usa **clientehabitual** para las boletas del piloto.
+Las series nuevas parten de contador cero y el primer comprobante usa el número 1. `COMPROBANTES_SERIE_CAJA` acepta un código único como `B001` o el ID de la serie. Si varios emisores usan el mismo código, indica el ID. Crea un cliente ficticio con documento de tipo **RUC** desde **Clientes** para probar facturas. Usa **clientehabitual** para las boletas del piloto.
 
 ```bash
 php artisan config:clear

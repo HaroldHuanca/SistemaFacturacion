@@ -58,7 +58,15 @@ class HistorialVentasController
             $respuestasBeta = DB::table('tbl_envios_sunat_beta as b')->joinSub($ultimos, 'u', 'u.id', '=', 'b.id')
                 ->get(['b.id_comprobante', 'b.resultado', 'b.codigo', 'b.mensaje'])->keyBy('id_comprobante');
         }
-        $ventas->through(function ($venta) use ($respuestasBeta) {
+        $beta = (int) $request->user()->rol === User::ADMINISTRADOR && EnviarComprobanteBeta::habilitado();
+        $pruebas = $beta && $comprobantes->isNotEmpty()
+            ? EnviarComprobanteBeta::comprobantesDePrueba($comprobantes->all()) : [];
+        $ventas->through(function ($venta) use ($respuestasBeta, $pruebas, $beta) {
+            $venta->beta_producto_no_admitido = $beta && $venta->comprobante && $venta->enviable_beta
+                && ! in_array((int) $venta->comprobante, $pruebas, true);
+            if (! $beta || ! $venta->comprobante || $venta->beta_producto_no_admitido) {
+                $venta->enviable_beta = 0;
+            }
             $respuesta = $respuestasBeta->get($venta->comprobante);
             $venta->respuesta_beta = $respuesta ? [
                 'resultado' => $respuesta->resultado,
@@ -70,7 +78,7 @@ class HistorialVentasController
         });
 
         return response()->json($ventas->toArray() + [
-            'sunat_beta' => (int) $request->user()->rol === User::ADMINISTRADOR && EnviarComprobanteBeta::habilitado(),
+            'sunat_beta' => $beta,
         ]);
     }
 }

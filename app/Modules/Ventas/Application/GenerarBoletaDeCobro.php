@@ -28,11 +28,14 @@ class GenerarBoletaDeCobro
         }
 
         abort_unless(Schema::hasTable('tbl_comprobantes'), 409, 'Aplica las migraciones de comprobantes antes de confirmar este cobro.');
+        $seleccion = strtoupper(trim((string) config('comprobantes.serie_caja')));
         $series = DB::table('tbl_series as s')->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
             ->where(['s.tipo' => 3, 's.activo' => true, 'e.activo' => true])
-            ->when(config('comprobantes.serie_caja'), fn ($query, $serie) => $query->where('s.id', $serie))
+            ->when($seleccion !== '', fn ($query) => $query->where(
+                ctype_digit($seleccion) ? 's.id' : 's.serie', $seleccion
+            ))
             ->limit(2)->pluck('s.id');
-        abort_unless($series->count() === 1, 409, 'Configura una serie única de boleta activa o indica COMPROBANTES_SERIE_CAJA antes de confirmar el cobro.');
+        abort_unless($series->count() === 1, 409, 'No se encontró una única serie de boleta activa. Revisa COMPROBANTES_SERIE_CAJA o indica el ID de la serie.');
         $cliente = DB::table('tbl_clientes')->where([
             'nombre' => 'clientehabitual', 'tipo_documento' => 0, 'activo' => true,
         ])->sharedLock()->first();

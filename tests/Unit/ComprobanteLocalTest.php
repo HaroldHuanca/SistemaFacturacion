@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use DOMDocument;
 use DOMXPath;
 use Greenter\XMLSecLibs\Sunat\SignedXml;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -100,6 +101,42 @@ class ComprobanteLocalTest extends TestCase
             ));
             $xml = (new ArchivosComprobante)->xml($doc, $this->detalles());
             $this->assertTrue((new SignedXml)->verifyXml($xml));
+        } finally {
+            $this->app->useStoragePath($antes);
+            File::deleteDirectory($temporal);
+        }
+    }
+
+    public function test_firma_de_prueba_se_limita_a_boletas_de_la_base_beta_configurada(): void
+    {
+        $antes = storage_path();
+        $temporal = sys_get_temp_dir().'/beta-'.bin2hex(random_bytes(8));
+        $this->app->useStoragePath($temporal);
+        $base = 'tienda_piloto_test';
+        $doc = $this->documento(3, 'B001');
+        $dir = storage_path('certificates/beta/'.$base.'/'.$doc['ruc']);
+        File::makeDirectory($dir, 0700, true);
+        try {
+            config(['comprobantes.beta_base' => $base, 'comprobantes.ruc_certificado' => null]);
+            $privada = openssl_pkey_new(['private_key_bits' => 2048]);
+            $csr = openssl_csr_new(['commonName' => 'Prueba'], $privada);
+            $cert = openssl_csr_sign($csr, null, $privada, 1);
+            $this->assertTrue(openssl_pkcs12_export_to_file($cert, $dir.'/test.p12', $privada, 'prueba'));
+            file_put_contents($dir.'/clave', 'prueba');
+            $archivos = new ArchivosComprobante;
+            $detalles = $this->detalles();
+            DB::shouldReceive('getDatabaseName')->andReturn($base);
+            $xml = $archivos->xml($doc, $detalles);
+            $this->assertStringContainsString('rsa-sha256', $xml);
+            $this->assertTrue((new SignedXml)->verifyXml($xml));
+            $this->assertStringNotContainsString('SignatureValue', $archivos->xml($this->documento(1, 'F001'), $detalles));
+            config(['comprobantes.beta_base' => 'otra_prueba']);
+            $this->assertStringNotContainsString('SignatureValue', $archivos->xml($doc, $detalles));
+            config(['comprobantes.beta_base' => $base]);
+            File::delete($dir.'/clave');
+            $this->expectException(HttpException::class);
+            $this->expectExceptionMessage('Falta la clave');
+            $archivos->xml($doc, $detalles);
         } finally {
             $this->app->useStoragePath($antes);
             File::deleteDirectory($temporal);

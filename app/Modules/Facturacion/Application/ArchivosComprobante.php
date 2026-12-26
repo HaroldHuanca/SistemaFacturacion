@@ -15,6 +15,9 @@ use Greenter\Model\Sale\SaleDetail;
 use Greenter\Xml\Builder\InvoiceBuilder;
 use Greenter\Xml\Builder\NoteBuilder;
 use Greenter\XMLSecLibs\Sunat\SignedXml;
+use Greenter\XMLSecLibs\XMLSecurityDSig;
+use Greenter\XMLSecLibs\XMLSecurityKey;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Luecano\NumeroALetras\NumeroALetras;
 use RuntimeException;
@@ -106,6 +109,15 @@ class ArchivosComprobante
         if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');
         }
+        if ($doc['tipo'] === 3 && config('comprobantes.beta_base') && RutasComprobante::entorno() === 'beta') {
+            $base = DB::getDatabaseName();
+            if (preg_match('/\A[a-zA-Z0-9_]+\z/', $base) && preg_match('/\A[0-9]{11}\z/', $doc['ruc'])) {
+                $directorio = storage_path('certificates/beta/'.$base.'/'.$doc['ruc']);
+                if (is_dir($directorio)) {
+                    return $this->firmar($xml, $doc['ruc'], $directorio);
+                }
+            }
+        }
         if ((string) config('comprobantes.ruc_certificado') === $doc['ruc']) {
             return $this->firmar($xml, $doc['ruc']);
         }
@@ -128,18 +140,24 @@ class ArchivosComprobante
         return $pdf->output();
     }
 
-    private function firmar(string $xml, string $ruc): string
+    private function firmar(string $xml, string $ruc, ?string $directorioBeta = null): string
     {
-        $ruta = storage_path('certificates/'.$ruc.'.p12');
+        $ruta = $directorioBeta ? $directorioBeta.'/test.p12' : storage_path('certificates/'.$ruc.'.p12');
+        $clave = $directorioBeta ? @file_get_contents($directorioBeta.'/clave') : config('comprobantes.clave_certificado');
+        abort_if($directorioBeta && ! $clave, 409, 'Falta la clave del certificado de pruebas.');
         $p12 = is_readable($ruta) ? file_get_contents($ruta) : false;
         $certificado = [];
-        abort_unless($p12 && @openssl_pkcs12_read($p12, $certificado, (string) config('comprobantes.clave_certificado'))
+        abort_unless($p12 && @openssl_pkcs12_read($p12, $certificado, (string) $clave)
             && isset($certificado['cert'], $certificado['pkey']), 409, 'El certificado local del emisor no se pudo abrir.');
         $metadata = openssl_x509_parse($certificado['cert']);
         abort_unless($metadata && $metadata['validFrom_time_t'] <= time() && $metadata['validTo_time_t'] >= time()
             && openssl_x509_check_private_key($certificado['cert'], $certificado['pkey']), 409,
             'El certificado local no está vigente o su clave privada no corresponde.');
         $firmador = new SignedXml;
+        if ($directorioBeta) {
+            $firmador->setSignatureAlgorithm(XMLSecurityKey::RSA_SHA256);
+            $firmador->setDigestAlgorithm(XMLSecurityDSig::SHA256);
+        }
         $firmador->setCertificate($certificado['cert']."\n".$certificado['pkey']);
 
         return $firmador->signXml($xml);

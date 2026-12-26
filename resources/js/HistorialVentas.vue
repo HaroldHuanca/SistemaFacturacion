@@ -7,7 +7,7 @@ import Swal from 'sweetalert2'
 import { confirmar } from './feedback'
 
 type RespuestaBeta = { resultado: string; codigo: string | null; mensaje: string | null }
-type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
+type Venta = { id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; beta_producto_no_admitido: boolean; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
 const columnas = ['Venta', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal', 'Acciones']
 const estadosBeta: Record<string, { titulo: string; icono: 'success' | 'warning' | 'error' | 'info'; clase: string }> = {
     aceptado: { titulo: 'Enviado a SUNAT Beta', icono: 'success', clase: 'text-teal-800' },
@@ -194,6 +194,13 @@ onUnmounted(() => window.clearInterval(timer))
                                     {{ [venta.respuesta_beta.codigo, venta.respuesta_beta.mensaje].filter(Boolean).join(' · ') }}
                                 </p>
                             </template>
+                            <template v-else-if="historial?.sunat_beta && venta.comprobante && (venta.beta_producto_no_admitido || Number(venta.enviable_beta))">
+                                <strong class="block text-slate-800">Comprobante generado localmente</strong>
+                                <span v-if="venta.beta_producto_no_admitido" class="block text-sm text-amber-900">
+                                    Envío a Beta bloqueado. Todas las líneas deben usar productos ficticios con código PILOTO-.
+                                </span>
+                                <span v-else class="block text-sm text-slate-600">Sin enviar a SUNAT Beta</span>
+                            </template>
                             <template v-else>{{ venta.estado_fiscal }}</template>
                         </td>
                         <td role="cell" class="caja-celda-ancha p-3" data-etiqueta="Acciones">
@@ -207,7 +214,7 @@ onUnmounted(() => window.clearInterval(timer))
                                         <Accion v-if="venta.respuesta_beta && ['aceptado', 'observado'].includes(venta.respuesta_beta.resultado)"
                                             icono="estado" etiqueta="Ver respuesta de Beta" @click="mostrarRespuestaBeta(venta.respuesta_beta)" />
                                         <Accion v-else-if="historial?.sunat_beta && Number(venta.enviable_beta)" icono="enviar"
-                                            etiqueta="Enviar a SUNAT Beta" :disabled="ocupado" @click="enviarBeta(venta.comprobante)" />
+                                            etiqueta="Enviar a SUNAT Beta" texto :disabled="ocupado" @click="enviarBeta(venta.comprobante)" />
                                     </div>
                                 </template>
                             </div>

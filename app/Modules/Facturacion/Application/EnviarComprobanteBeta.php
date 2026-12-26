@@ -23,6 +23,18 @@ class EnviarComprobanteBeta
             && Schema::hasTable('tbl_envios_sunat_beta');
     }
 
+    /** Solo comprobantes cuyas líneas pertenecen íntegramente al catálogo ficticio. */
+    public static function comprobantesDePrueba(array $ids): array
+    {
+        return DB::table('tbl_comprobante_ventas as cv')
+            ->leftJoin('tbl_venta_individual as i', 'i.id_venta', '=', 'cv.id_venta')
+            ->leftJoin('tbl_productos as p', 'p.id', '=', 'i.id_producto')
+            ->whereIn('cv.id_comprobante', $ids)
+            ->groupBy('cv.id_comprobante')
+            ->havingRaw('COUNT(*) = SUM(CASE WHEN p.codigo_interno LIKE ? THEN 1 ELSE 0 END)', ['PILOTO-%'])
+            ->pluck('cv.id_comprobante')->map(fn ($id) => (int) $id)->all();
+    }
+
     public function ejecutar(int $comprobante, int $actor, ServicioSunatBeta $beta): array
     {
         abort_unless(self::habilitado(), 409, 'SUNAT Beta está deshabilitado para esta base.');
@@ -54,6 +66,8 @@ class EnviarComprobanteBeta
             ->first(['c.tipo', 'c.correlativo', 'c.fecha_emision', 'c.ruta_xml', 'c.hash_xml', 'c.tamano_xml', 's.serie', 'e.ruc']);
         abort_unless($registro && preg_match('/\A[0-9]{11}\z/', $registro->ruc)
             && preg_match('/\A[BF][A-Z0-9]{3}\z/', $registro->serie), 404, 'Comprobante local no disponible.');
+        abort_unless(self::comprobantesDePrueba([$id]), 409,
+            'SUNAT Beta solo admite pruebas con productos ficticios PILOTO-.');
         $ultimo = DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)->latest('id')->first();
         if ($ultimo && in_array($ultimo->resultado, ['aceptado', 'observado'], true)) {
             return [
