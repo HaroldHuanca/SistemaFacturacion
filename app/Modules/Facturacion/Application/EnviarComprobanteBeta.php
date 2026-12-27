@@ -4,6 +4,7 @@ namespace App\Modules\Facturacion\Application;
 
 use App\Modules\Facturacion\Infrastructure\ServicioSunatBeta;
 use GuzzleHttp\Exception\ConnectException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,20 +27,33 @@ class EnviarComprobanteBeta
     /** Solo comprobantes cuyas líneas pertenecen íntegramente al catálogo ficticio. */
     public static function comprobantesDePrueba(array $ids): array
     {
+        return self::consultaComprobantesDePrueba()->whereIn('cv.id_comprobante', $ids)
+            ->pluck('cv.id_comprobante')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public static function consultaComprobantesDePrueba(): Builder
+    {
         return DB::table('tbl_comprobante_ventas as cv')
             ->leftJoin('tbl_venta_individual as i', 'i.id_venta', '=', 'cv.id_venta')
             ->leftJoin('tbl_productos as p', 'p.id', '=', 'i.id_producto')
-            ->whereIn('cv.id_comprobante', $ids)
-            ->groupBy('cv.id_comprobante')
-            ->havingRaw('COUNT(*) = SUM(CASE WHEN p.codigo_interno LIKE ? THEN 1 ELSE 0 END)', ['PILOTO-%'])
-            ->pluck('cv.id_comprobante')->map(fn ($id) => (int) $id)->all();
+            ->select('cv.id_comprobante')->groupBy('cv.id_comprobante')
+            ->havingRaw('COUNT(*) = SUM(CASE WHEN p.codigo_interno LIKE ? THEN 1 ELSE 0 END)', ['PILOTO-%']);
+    }
+
+    public static function aceptado(int $id): bool
+    {
+        return DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)
+            ->whereIn('resultado', ['aceptado', 'observado'])->exists()
+            || ResumenDiarioBeta::aceptado($id);
     }
 
     public function ejecutar(int $comprobante, int $actor, ServicioSunatBeta $beta): array
     {
         abort_unless(self::habilitado(), 409, 'SUNAT Beta está deshabilitado para esta base.');
-        $bloqueo = Cache::store('file')->lock('sunat-beta:'.DB::getDatabaseName().':'.$comprobante, 60);
-        abort_unless($bloqueo->get(), 409, 'Ya se está enviando este comprobante a Beta.');
+        $bloqueo = Cache::store('file')->lock('sunat-beta-documentos:'.DB::getDatabaseName(), 60);
+        if (! $bloqueo->get()) {
+            throw new EnvioBetaOcupado;
+        }
 
         try {
             $resultado = $this->enviar($comprobante, $actor, $beta);
@@ -64,8 +78,7 @@ class EnviarComprobanteBeta
                 ->join('tbl_comprobantes as o', 'o.id', '=', 'd.id_comprobante_original')
                 ->where(['d.id_nota' => $id, 'o.id' => $origen, 'o.id_empresa' => $documento->id_empresa])
                 ->whereIn('o.tipo', [1, 3])->exists();
-            abort_unless($vinculada && DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $origen)
-                ->whereIn('resultado', ['aceptado', 'observado'])->exists(), 409,
+            abort_unless($vinculada && self::aceptado($origen), 409,
                 'La nota requiere un comprobante original aceptado en Beta.');
         }
         $registro = DB::table('tbl_comprobantes as c')
@@ -81,14 +94,15 @@ class EnviarComprobanteBeta
             && preg_match('/\A[BF][A-Z0-9]{3}\z/', $registro->serie), 404, 'Comprobante local no disponible.');
         abort_unless(self::comprobantesDePrueba([$origen]), 409,
             'SUNAT Beta solo admite pruebas con productos ficticios PILOTO-.');
+        abort_if(ResumenDiarioBeta::reservado($id), 409, 'El comprobante pertenece a un resumen diario de Beta.');
         $ultimo = DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)->latest('id')->first();
         if ($ultimo && in_array($ultimo->resultado, ['aceptado', 'observado'], true)) {
             return [
                 'resultado' => $ultimo->resultado, 'codigo' => $ultimo->codigo, 'mensaje' => $ultimo->mensaje, 'repetido' => true,
             ];
         }
-        abort_if((int) $documento->tipo === 7 && $ultimo?->resultado === 'incierto', 409,
-            'Confirma la respuesta anterior antes de volver a enviar la nota.');
+        abort_if($ultimo?->resultado === 'incierto', 409,
+            'Confirma la respuesta anterior antes de volver a enviar el comprobante.');
         abort_if($ultimo?->resultado === 'en_curso', 409, 'El intento anterior quedó pendiente de revisión en la bitácora.');
         abort_unless(RutasComprobante::archivoValido($registro->ruta_xml, 'xml'), 409,
             'El comprobante no tiene un XML local.');

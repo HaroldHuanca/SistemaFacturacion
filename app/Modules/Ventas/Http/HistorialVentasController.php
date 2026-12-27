@@ -3,7 +3,10 @@
 namespace App\Modules\Ventas\Http;
 
 use App\Models\User;
+use App\Modules\Facturacion\Application\BajaFiscalBeta;
+use App\Modules\Facturacion\Application\ColaSunatBeta;
 use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
+use App\Modules\Facturacion\Application\ResumenDiarioBeta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -43,9 +46,9 @@ class HistorialVentasController
                     WHERE cv.id_venta = v.id) AS reembolsado'
                 : '0 AS reembolsado')
             ->selectRaw(Schema::hasTable('tbl_devoluciones')
-                ? "(SELECT MIN(d.codigo_motivo) FROM tbl_devoluciones d
+                ? '(SELECT MIN(d.codigo_motivo) FROM tbl_devoluciones d
                     JOIN tbl_comprobante_ventas cv ON cv.id_comprobante = d.id_comprobante_original
-                    WHERE cv.id_venta = v.id) AS motivo_nota"
+                    WHERE cv.id_venta = v.id) AS motivo_nota'
                 : 'NULL AS motivo_nota')
             ->selectRaw('CASE WHEN v.estado = 1 AND v.id_cierre IS NULL AND (v.solicitud_directa_id IS NOT NULL OR v.tipo_comprobante_solicitado = 3) THEN 1 ELSE 0 END AS enviable_beta')
             ->when(isset($filtros['fecha']), function ($query) use ($filtros) {
@@ -71,16 +74,26 @@ class HistorialVentasController
         $beta = (int) $request->user()->rol === User::ADMINISTRADOR && EnviarComprobanteBeta::habilitado();
         $pruebas = $beta && $comprobantes->isNotEmpty()
             ? EnviarComprobanteBeta::comprobantesDePrueba($comprobantes->all()) : [];
-        $ventas->through(function ($venta) use ($respuestasBeta, $pruebas, $beta, $folios) {
+        $porResumen = $beta ? ResumenDiarioBeta::resultados($comprobantes->all()) : collect();
+        $bajas = $beta ? BajaFiscalBeta::estados($comprobantes->all()) : collect();
+        $elegiblesBaja = $beta ? BajaFiscalBeta::elegibles($comprobantes->all()) : [];
+        $enCola = $beta ? ColaSunatBeta::ocupados($comprobantes->all()) : [];
+        $ventas->through(function ($venta) use ($respuestasBeta, $porResumen, $pruebas, $beta, $folios, $bajas, $elegiblesBaja, $enCola) {
+            $resumen = $porResumen->get($venta->comprobante);
+            $venta->baja_beta = $bajas->get($venta->comprobante);
+            $venta->puede_baja_beta = in_array((int) $venta->comprobante, $elegiblesBaja, true);
+            $bajaVigente = $venta->baja_beta && $venta->baja_beta->estado !== 'rechazado';
             $venta->folio = $folios->get($venta->comprobante);
+            $venta->envio_por_cola = in_array((int) $venta->comprobante, $enCola, true);
             $venta->beta_producto_no_admitido = $beta && $venta->comprobante && $venta->enviable_beta
                 && ! in_array((int) $venta->comprobante, $pruebas, true);
-            if (! $beta || ! $venta->comprobante || $venta->beta_producto_no_admitido) {
+            if (! $beta || ! $venta->comprobante || $venta->beta_producto_no_admitido || $resumen || $bajaVigente || $venta->envio_por_cola) {
                 $venta->enviable_beta = 0;
             }
-            $respuesta = $respuestasBeta->get($venta->comprobante);
+            $respuesta = $resumen ?? $respuestasBeta->get($venta->comprobante);
             $venta->respuesta_beta = $respuesta ? [
                 'resultado' => $respuesta->resultado,
+                'fecha_resumen' => $resumen?->fecha_referencia,
                 'codigo' => $respuesta->codigo,
                 'mensaje' => $respuesta->mensaje,
             ] : null;

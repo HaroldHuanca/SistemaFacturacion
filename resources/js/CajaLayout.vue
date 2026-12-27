@@ -14,6 +14,7 @@ const items = [
     { url: '/ventas-individuales', texto: 'Ventas individuales', icono: ShoppingBag },
     { url: '/ventas', texto: 'Ventas', icono: Receipt },
     { url: '/ventas/historial', texto: 'Historial de ventas', icono: ClipboardList, secundario: true },
+    { url: '/ventas/resumenes', texto: 'Resúmenes diarios', icono: ClipboardList, secundario: true, administrador: true },
     { url: '/ventas/notas', texto: 'Notas de crédito', icono: Receipt, secundario: true, administrador: true },
     { url: '/compras', texto: 'Compras', icono: Truck, administrador: true },
     { url: '/compras/historial', texto: 'Historial de compras', icono: ClipboardList, secundario: true, administrador: true },
@@ -43,13 +44,13 @@ const items = [
                 <Accion class="caja-menu" icono="menu" etiqueta="Menú de módulos" :aria-expanded="abierto" @click="abierto = !abierto" />
                 <span class="caja-titulo-actual min-w-0 truncate font-semibold">{{ items.find(item => item.url === ruta)?.texto }}</span>
                 <div class="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+                    <AvisoColaSunat />
                     <VozCaja :administrador="administrador" />
                     <Accion :icono="sonidoActivo ? 'sonido' : 'silenciar'" :etiqueta="sonidoActivo ? 'Silenciar sonidos' : 'Activar sonidos'"
                         :aria-pressed="sonidoActivo" @click="alternarSonido" />
                     <Accion href="/acceso" icono="cliente" :etiqueta="'Mi sesión: ' + usuario" texto class="caja-usuario min-w-0">{{ usuario }}</Accion>
                 </div>
             </header>
-            <AvisoColaSunat v-if="administrador" />
             <slot />
         </div>
     </div>

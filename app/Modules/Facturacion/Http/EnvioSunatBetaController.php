@@ -3,6 +3,7 @@
 namespace App\Modules\Facturacion\Http;
 
 use App\Models\User;
+use App\Modules\Facturacion\Application\ColaSunatBeta;
 use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
 use App\Modules\Facturacion\Application\RutasComprobante;
 use App\Modules\Facturacion\Infrastructure\ServicioSunatBeta;
@@ -43,6 +44,7 @@ class EnvioSunatBetaController
     {
         abort_unless((int) $request->user()->rol === User::ADMINISTRADOR, 403);
         $request->validate(['datos_ficticios' => ['required', 'accepted']]);
+        abort_if(app(ColaSunatBeta::class)->controla($comprobante), 409, 'Revisa el comprobante en la cola de envíos.');
 
         return response()->json($envio->ejecutar($comprobante, (int) $request->user()->id, $beta));
     }

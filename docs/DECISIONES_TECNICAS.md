@@ -52,3 +52,15 @@ El tipo 07 mantiene correlativos independientes por serie y emisor. El piloto us
 ### Cantidad de las capturas pendientes
 
 La edición bloquea el almacén y la captura en el mismo orden que el cobro. Conserva la salida original y registra cada diferencia como ajuste de inventario vinculado por auditoría. La anulación comprueba la suma de la salida y los ajustes para reponer la cantidad vigente. El cobro web envía el total confirmado para detectar cambios concurrentes dentro de la transacción.
+
+### Resumen diario en SUNAT Beta
+
+El esquema incremental añade `tbl_resumenes_diarios` y `tbl_resumen_detalles` sin cambiar las series de V3. La unicidad del correlativo es por emisor y día de referencia. La cabecera conserva el estado, ticket y huellas de los archivos. El detalle referencia los comprobantes del lote. Un envío individual y la generación de un resumen se excluyen mientras asignan el mismo comprobante. La respuesta de `sendSummary` solo registra el ticket. El estado final requiere el CDR validado por `getStatus`. [Operación del módulo](RESUMEN_DIARIO_BETA.md).
+
+### Bajas fiscales en Beta
+
+El registro de lotes fiscales se amplía con tipo, fecha del folio y motivo de baja. Toma el mismo circuito de firma, envío, ticket y CDR. El tipo RA numera por día de generación, mientras que el RC mantiene la fecha de referencia. La baja iniciada desde una venta registra un documento por lote y afecta el estado tributario de prueba. La confirmación del operador acredita que el comprobante no se otorgó. El cobro y los movimientos de inventario permanecen separados.
+
+### Intento inmediato y reenvío de comprobantes
+
+La cola Beta crea una entrada por comprobante firmado dentro de la transacción de emisión. El trabajador intenta el envío al confirmar la transacción. Un reenvío manual registra sus comprobantes y el resultado de cada intento para mostrar avance entre sesiones. Los rechazos y las respuestas inciertas requieren revisión. La cola de pruebas conserva la separación con producción.

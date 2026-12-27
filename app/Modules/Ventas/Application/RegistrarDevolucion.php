@@ -3,8 +3,11 @@
 namespace App\Modules\Ventas\Application;
 
 use App\Modules\Facturacion\Application\ArchivosComprobante;
+use App\Modules\Facturacion\Application\BajaFiscalBeta;
+use App\Modules\Facturacion\Application\ColaSunatBeta;
 use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
 use App\Modules\Facturacion\Application\ImprimirComprobanteLocal;
+use App\Modules\Facturacion\Application\ResumenDiarioBeta;
 use App\Modules\Facturacion\Application\RutasComprobante;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -28,26 +31,37 @@ class RegistrarDevolucion
 
         $beta = EnviarComprobanteBeta::habilitado();
         $enviable = $beta && EnviarComprobanteBeta::comprobantesDePrueba([$id])
-            && DB::table('tbl_envios_sunat_beta')->where('id_comprobante', $id)
-                ->whereIn('resultado', ['aceptado', 'observado'])->exists();
+            && EnviarComprobanteBeta::aceptado($id);
         if ($beta && $notas->isNotEmpty()) {
             $ultimos = DB::table('tbl_envios_sunat_beta')->whereIn('id_comprobante', $notas->pluck('id_nota'))
                 ->selectRaw('MAX(id) as id')->groupBy('id_comprobante');
             $respuestas = DB::table('tbl_envios_sunat_beta')->whereIn('id', $ultimos)
                 ->get(['id_comprobante', 'resultado', 'codigo', 'mensaje', 'ruta_cdr'])->keyBy('id_comprobante');
+            $porResumen = ResumenDiarioBeta::resultados($notas->pluck('id_nota')->all());
             foreach ($notas as $nota) {
-                $respuesta = $respuestas->get($nota->id_nota);
+                $resumen = $porResumen->get($nota->id_nota);
+                $respuesta = $resumen ?? $respuestas->get($nota->id_nota);
                 $nota->beta = $respuesta ? [
                     'resultado' => $respuesta->resultado, 'codigo' => $respuesta->codigo,
-                    'mensaje' => $respuesta->mensaje, 'cdr' => (bool) $respuesta->ruta_cdr,
+                    'mensaje' => $respuesta->mensaje, 'cdr' => $resumen ? (bool) $resumen->hash_cdr : (bool) $respuesta->ruta_cdr,
+                    'resumen' => $resumen?->resumen,
                 ] : null;
             }
+        }
+
+        $bajas = $beta ? BajaFiscalBeta::estados($notas->pluck('id_nota')->all()) : collect();
+        $elegiblesBaja = $beta ? BajaFiscalBeta::elegibles($notas->pluck('id_nota')->all()) : [];
+        $enCola = $beta ? ColaSunatBeta::ocupados($notas->pluck('id_nota')->all()) : [];
+        foreach ($notas as $nota) {
+            $nota->envio_por_cola = in_array((int) $nota->id_nota, $enCola, true);
+            $nota->baja_beta = $bajas->get($nota->id_nota);
+            $nota->puede_baja_beta = in_array((int) $nota->id_nota, $elegiblesBaja, true);
         }
 
         return [
             'enviable_beta' => $enviable,
             'original' => $original->serie.'-'.$original->correlativo,
-            'aceptado' => $this->aceptado($original),
+            'aceptado' => $this->aceptado($original) && ! BajaFiscalBeta::vigente($id),
             'lineas' => $lineas->map(fn ($fila) => [
                 'id' => $fila->id, 'descripcion' => $fila->descripcion, 'cantidad' => $fila->cantidad,
                 'disponible' => (string) BigDecimal::of($fila->cantidad)->minus($fila->devuelta),
@@ -73,6 +87,7 @@ class RegistrarDevolucion
 
                 return ['nota' => (int) $previa->id_nota, 'reembolso' => $previa->reembolso, 'repetida' => true];
             }
+            abort_if(BajaFiscalBeta::vigente($id), 409, 'El comprobante tiene una baja fiscal registrada.');
             abort_unless($this->aceptado($original), 409, 'La boleta o factura necesita una aceptación fiscal confirmada.');
             $pago = $this->pago($original);
             $lineas = $this->lineas($id);
@@ -145,6 +160,8 @@ class RegistrarDevolucion
                 ]);
             }
 
+            app(ColaSunatBeta::class)->encolar($nota, $actor);
+
             return ['nota' => $nota, 'reembolso' => (string) $total, 'repetida' => false];
         }, 3);
     }
@@ -166,8 +183,7 @@ class RegistrarDevolucion
     private function aceptado(object $doc): bool
     {
         return in_array((int) $doc->estado, [4, 5], true)
-            || (EnviarComprobanteBeta::habilitado() && DB::table('tbl_envios_sunat_beta')
-                ->where('id_comprobante', $doc->id)->whereIn('resultado', ['aceptado', 'observado'])->exists());
+            || (EnviarComprobanteBeta::habilitado() && EnviarComprobanteBeta::aceptado((int) $doc->id));
     }
 
     private function lineas(int $id): Collection

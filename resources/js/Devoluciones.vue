@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import Decimal from 'decimal.js'
 import Accion from './Accion.vue'
+import BajaFiscalAcciones, { estadoBaja, type BajaFiscal } from './BajaFiscalAcciones.vue'
 import ComprobanteAcciones from './ComprobanteAcciones.vue'
 
 type Linea = { id: number; descripcion: string; cantidad: string; disponible: string; unidad: string; factor: string | null; fraccionable: boolean; importe_original: string; importe_disponible: string }
-type RespuestaBeta = { resultado: string; codigo: string | null; mensaje: string | null; cdr: boolean }
-type Nota = { codigo_motivo: string; beta?: RespuestaBeta | null; id_nota: number; reembolso: string; serie: string; correlativo: number }
+type RespuestaBeta = { resultado: string; codigo: string | null; mensaje: string | null; cdr: boolean; resumen?: number | null }
+type Nota = { envio_por_cola?: boolean; baja_beta?: BajaFiscal | null; puede_baja_beta?: boolean; codigo_motivo: string; beta?: RespuestaBeta | null; id_nota: number; reembolso: string; serie: string; correlativo: number }
 type Consulta = { enviable_beta: boolean; original: string; aceptado: boolean; lineas: Linea[]; notas: Nota[] }
 
 const props = defineProps<{ comprobante: number }>()
@@ -170,10 +171,15 @@ async function registrar() {
                 <p class="font-semibold">{{ nota.serie }}-{{ nota.correlativo }} <span class="ml-1 font-normal">· S/ {{ nota.reembolso }}</span></p>
                 <span>{{ motivos[nota.codigo_motivo] }}</span>
                 <ComprobanteAcciones :comprobante="nota.id_nota" />
+                <p v-if="nota.baja_beta" class="w-full break-words text-sm">
+                    {{ estadoBaja(nota.baja_beta.estado) }} · {{ nota.baja_beta.motivo_baja }}
+                </p>
+                <BajaFiscalAcciones :comprobante="nota.id_nota" :baja="nota.baja_beta" :elegible="nota.puede_baja_beta"
+                    @actualizada="abrir('notas')" />
                 <p v-if="nota.beta" class="w-full break-words text-sm">Beta · {{ nota.beta.resultado }} {{ nota.beta.codigo }} {{ nota.beta.mensaje }}</p>
                 <Accion v-if="nota.beta?.cdr" icono="descargar" texto etiqueta="Descargar CDR"
-                    :href="'/api/v1/comprobantes/' + nota.id_nota + '/sunat-beta/cdr'" />
-                <template v-if="ficha.enviable_beta && !['aceptado', 'observado', 'en_curso', 'incierto'].includes(nota.beta?.resultado ?? '')">
+                    :href="nota.beta.resumen ? '/api/v1/comprobantes/sunat-beta/resumenes/' + nota.beta.resumen + '/cdr' : '/api/v1/comprobantes/' + nota.id_nota + '/sunat-beta/cdr'" />
+                <template v-if="ficha.enviable_beta && !nota.envio_por_cola && (!nota.baja_beta || nota.baja_beta.estado === 'rechazado') && !nota.beta?.resumen && !['aceptado', 'observado', 'en_curso', 'incierto'].includes(nota.beta?.resultado ?? '')">
                     <div v-if="porEnviar === nota.id_nota" class="w-full space-y-2 rounded-lg bg-amber-50 p-3">
                         <p>Confirma que todos los datos de esta nota y del comprobante original son ficticios.</p>
                         <Accion icono="enviar" texto etiqueta="Confirmar envío a Beta" :disabled="ocupado" @click="enviar(nota)" />

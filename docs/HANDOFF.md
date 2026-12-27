@@ -1,5 +1,11 @@
 # Continuación del proyecto
 
+Para probar la cola fiscal, configura el emisor y los receptores ficticios en el piloto, activa `SUNAT_BETA_AUTOMATICO` y arranca con `php artisan tienda:iniciar`. Comprueba el primer intento, la recuperación de pendientes y el avance en **Historial de ventas**. [Configuración de la cola](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
+
+Para probar bajas en esta PC, usa el piloto del puerto 8012. Desde **Historial de ventas** prueba primero un RA sobre una factura ficticia aceptada y después un RC con una boleta ficticia nunca otorgada. Guarda el resultado del ticket y del CDR de cada variante. [Recorrido de baja fiscal](BAJAS_FISCALES_BETA.md).
+
+Para continuar la prueba de **Resúmenes diarios** en esta PC, inicia `bash storage/app/private/piloto-rc/iniciar.sh` desde la raíz y abre `http://127.0.0.1:8012/acceso`. La cuenta ficticia de este piloto está en el archivo privado `storage/app/private/piloto-rc/acceso.txt`. El resumen corregido `RC-20261227-2` está firmado y listo para enviar. El folio terminado en `-1` conserva el rechazo 2992 como antecedente. SUNAT Beta aceptó el resumen corregido con código 0 y se comprobó la integridad del CDR. [Resumen diario](RESUMEN_DIARIO_BETA.md).
+
 Tras aplicar el cambio y compilar el frontend, reinicia la caja con `php artisan tienda:iniciar`. Comprueba que el f219 siga vinculado y que un código de un producto de prueba llegue a Ventas individuales. Los vínculos anteriores sin equipo conectado se pueden revisar en **Vínculos sin dispositivo detectado**. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
 
 La administración de la impresión directa está en **Impresoras**. Configura la cola en CUPS, selecciona el formato y prueba el botón con la impresora encendida y apagada. [Impresión](COMPROBANTES_LOCALES.md#imprimir-ticket-en-la-caja).

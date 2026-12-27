@@ -110,3 +110,5 @@ La tabla anterior también describe casos pendientes. En **Ver notas de crédito
 En **Historial de ventas**, la columna **Comprobante** muestra la serie y el correlativo del documento emitido. En **Anular operación**, selecciona venta duplicada, cancelación por el cliente, registro por error u **Otro motivo** para escribir el detalle. Todas estas opciones conservan el código 01.
 
 Como administrador, abre **Notas de crédito** en el menú de ventas. Busca por serie o folio completo de la nota o del comprobante original. Pulsa cada folio para abrir su PDF. La fila muestra el importe reembolsado, el motivo y la última respuesta de Beta. El CDR se descarga cuando está disponible en Beta.
+
+Para comprobar cuándo solicitar la baja de un documento sin otorgar y cuándo emitir una nota de crédito desde **Historial de ventas**, consulta la [guía de bajas fiscales](BAJAS_FISCALES_BETA.md).

@@ -63,7 +63,7 @@ class GenerarComprobanteLocal
         DB::table('tbl_series')->where('id', $serieId)->update(['contador' => $numero]);
 
         $actor = (int) DB::table('tbl_ventas')->where('id', $ventaId)->value('id_usuario');
-        $this->cola->encolar($id, $ventaId, $actor);
+        $this->cola->encolar($id, $actor);
 
         return $id;
     }

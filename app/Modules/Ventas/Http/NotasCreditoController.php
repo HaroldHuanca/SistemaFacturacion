@@ -3,6 +3,7 @@
 namespace App\Modules\Ventas\Http;
 
 use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
+use App\Modules\Facturacion\Application\ResumenDiarioBeta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,17 @@ class NotasCreditoController
                 });
             })
             ->orderByDesc('n.id')->paginate(25);
+
+        $resumenes = ResumenDiarioBeta::resultados($notas->getCollection()->pluck('id')->all());
+        $notas->through(function ($nota) use ($resumenes) {
+            if ($resumen = $resumenes->get($nota->id)) {
+                $nota->resultado = $resumen->resultado;
+                $nota->cdr = (int) (bool) $resumen->hash_cdr;
+                $nota->resumen = $resumen->resumen;
+            }
+
+            return $nota;
+        });
 
         return response()->json($notas->toArray() + ['beta' => EnviarComprobanteBeta::habilitado()]);
     }

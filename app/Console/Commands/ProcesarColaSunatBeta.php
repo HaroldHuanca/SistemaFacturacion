@@ -19,12 +19,16 @@ class ProcesarColaSunatBeta extends Command
             return self::SUCCESS;
         }
 
+        $cola->recuperarPendientesDeHoy();
+
         do {
-            $cola->procesarUno($envio, $beta);
+            $procesado = $cola->procesarUno($envio, $beta);
             if (! $this->option('continuo')) {
                 break;
             }
-            sleep(5);
+            if (! $procesado) {
+                sleep(1);
+            }
         } while (true);
 
         return self::SUCCESS;

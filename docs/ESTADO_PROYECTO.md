@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+**Cola fiscal Beta.** Envía una vez en segundo plano los XML firmados de boletas, facturas y notas de crédito ficticias. Historial de ventas ofrece **Reenviar pendientes** con avance persistente. El encabezado muestra el contador y alerta a las 22:00 o al abrir caja con fallos anteriores. Queda pendiente validar en una sesión piloto con Beta habilitado y definir la conexión de producción. [Cola fiscal](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
+
+**Bajas fiscales en Beta.** Historial de ventas prepara RA para facturas y RC con estado Anulado para boletas, incluidos los tipos de nota vinculados. Permite revisar el XML, enviar, consultar el ticket y descargar el CDR. Se aplicó la migración de bajas en la base local y en el piloto. Queda probar la respuesta remota de Beta para ambas variantes. [Guía de bajas](BAJAS_FISCALES_BETA.md).
+
+**Piloto de resúmenes del 27/12/2026.** Beta rechazó `RC-20261227-1` con el código 2992 por falta de la tasa del tributo 1000. Se corrigió el XML y se conservó el intento original. El piloto tiene `RC-20261227-2` firmado y pendiente de envío. La consulta del ticket incluido en el rechazo devolvió 0127.
+
+
+**Resumen diario en SUNAT Beta.** El administrador genera lotes RC desde **Ventas → Resúmenes diarios** y puede enviarlos, consultar el ticket y descargar el CDR. Se aplicó la migración incremental en la base local y se preparó un piloto independiente en el puerto 8012. En MariaDB se verificaron el registro de la boleta ficticia, la generación, la firma del XML, el ZIP y el estado en Historial. El transporte SOAP y el CDR se probaron con respuestas simuladas. Queda validar la aceptación remota de Beta. [Resumen diario](RESUMEN_DIARIO_BETA.md).
+
 **Ventas individuales web.** Las capturas comienzan en 1.00. Se pueden editar cantidades pendientes y seleccionar las capturas de hoy entre páginas. Se verificó el flujo en MariaDB aislada. Queda la prueba visual en caja. [Guía](VENTAS_INDIVIDUALES.md).
 
 **Lectores USB.** El gestor muestra una fila por lector conectado y conserva los vínculos sin detección en una sección desplegable. Las pruebas cubren la recuperación de vínculos anteriores al reiniciar. Queda probar la captura del f219 tras reiniciar la caja en el equipo físico. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).

@@ -109,14 +109,8 @@ class ArchivosComprobante
         if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');
         }
-        if (in_array($doc['tipo'], [1, 3, 7], true) && config('comprobantes.beta_base') && RutasComprobante::entorno() === 'beta') {
-            $base = DB::getDatabaseName();
-            if (preg_match('/\A[a-zA-Z0-9_]+\z/', $base) && preg_match('/\A[0-9]{11}\z/', $doc['ruc'])) {
-                $directorio = storage_path('certificates/beta/'.$base.'/'.$doc['ruc']);
-                if (is_dir($directorio)) {
-                    return $this->firmar($xml, $doc['ruc'], $directorio);
-                }
-            }
+        if ($directorio = $this->directorioCertificadoBeta($doc['ruc'])) {
+            return $this->firmar($xml, $doc['ruc'], $directorio);
         }
         if ((string) config('comprobantes.ruc_certificado') === $doc['ruc']) {
             return $this->firmar($xml, $doc['ruc']);
@@ -138,6 +132,27 @@ class ArchivosComprobante
         $pdf->render();
 
         return $pdf->output();
+    }
+
+    public function firmarLoteBeta(string $xml, string $ruc): string
+    {
+        $directorio = $this->directorioCertificadoBeta($ruc);
+        abort_unless($directorio, 409, 'Configura el certificado de pruebas del emisor antes de generar el lote fiscal.');
+
+        return $this->firmar($xml, $ruc, $directorio);
+    }
+
+    private function directorioCertificadoBeta(string $ruc): ?string
+    {
+        $base = DB::getDatabaseName();
+        if (RutasComprobante::entorno() !== 'beta' || ! preg_match('/\A[a-zA-Z0-9_]+\z/', $base)
+            || ! preg_match('/\A[0-9]{11}\z/', $ruc)) {
+            return null;
+        }
+
+        $ruta = storage_path('certificates/beta/'.$base.'/'.$ruc);
+
+        return is_dir($ruta) ? $ruta : null;
     }
 
     private function firmar(string $xml, string $ruc, ?string $directorioBeta = null): string

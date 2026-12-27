@@ -6,6 +6,7 @@ import CajaLayout from './CajaLayout.vue'
 import VentasIndividuales from './VentasIndividuales.vue'
 import Ventas from './Ventas.vue'
 import NotasCredito from './NotasCredito.vue'
+import ResumenesDiarios from './ResumenesDiarios.vue'
 import HistorialVentas from './HistorialVentas.vue'
 import Inventario from './Inventario.vue'
 import Compras from './Compras.vue'
@@ -15,6 +16,7 @@ import Productos from './Productos.vue'
 import Impresoras from './Impresoras.vue'
 
 const pantallas: Record<string, Component> = {
+    'resumenes-diarios': ResumenesDiarios,
     'notas-credito': NotasCredito,
     'ventas-individuales': VentasIndividuales, 'historial-ventas': HistorialVentas, ventas: Ventas, inventario: Inventario,
     compras: Compras, terceros: Terceros, productos: Productos, lectores: GestionLectores, impresoras: Impresoras,

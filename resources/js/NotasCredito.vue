@@ -6,7 +6,7 @@ import ComprobanteAcciones from './ComprobanteAcciones.vue'
 type Nota = {
     id: number; serie: string; correlativo: number; fecha_hora: string; codigo_motivo: string; motivo: string
     original: number; tipo: number; serie_original: string; numero_original: number; reembolso: string
-    resultado: string | null; cdr: number
+    resultado: string | null; cdr: number; resumen?: number
 }
 type Pagina = { data: Nota[]; current_page: number; last_page: number; total: number; beta: boolean }
 const motivos: Record<string, string> = { '01': 'Anulación', '06': 'Devolución total', '07': 'Devolución parcial' }
@@ -66,7 +66,7 @@ onMounted(() => cargar())
                         <td data-etiqueta="Reembolso" class="whitespace-nowrap p-3">S/ {{ n.reembolso }}</td>
                         <td data-etiqueta="SUNAT Beta" class="p-3">
                             {{ n.resultado ?? (pagina.beta ? 'Sin envío' : '—') }}
-                            <Accion v-if="pagina.beta && Number(n.cdr)" icono="descargar" etiqueta="Descargar CDR" :href="'/api/v1/comprobantes/' + n.id + '/sunat-beta/cdr'" />
+                            <Accion v-if="pagina.beta && Number(n.cdr)" icono="descargar" etiqueta="Descargar CDR" :href="n.resumen ? '/api/v1/comprobantes/sunat-beta/resumenes/' + n.resumen + '/cdr' : '/api/v1/comprobantes/' + n.id + '/sunat-beta/cdr'" />
                         </td>
                         <td data-etiqueta="Archivos" class="p-3"><ComprobanteAcciones :comprobante="n.id" /></td>
                     </tr>

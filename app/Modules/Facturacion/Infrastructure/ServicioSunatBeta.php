@@ -16,29 +16,113 @@ class ServicioSunatBeta
     {
         $zip = $this->empaquetar($nombre.'.xml', $xml);
         $contenido = base64_encode($zip);
+        $soap = $this->solicitar('sendBill', $ruc, "<fileName>{$nombre}.zip</fileName><contentFile>{$contenido}</contentFile>");
+        if ($fallo = $this->fallo($soap)) {
+            return $fallo;
+        }
+
+        return $this->constancia($nombre, $soap->evaluate('string(//*[local-name()="applicationResponse"])'));
+    }
+
+    public function enviarResumen(string $nombre, string $ruc, string $zip): array
+    {
+        $contenido = base64_encode($zip);
+        $soap = $this->solicitar('sendSummary', $ruc, "<fileName>{$nombre}.zip</fileName><contentFile>{$contenido}</contentFile>");
+        if ($fallo = $this->fallo($soap)) {
+            $mensaje = $fallo['codigo'].' '.$fallo['mensaje'];
+            if ($rechazo = self::rechazoTasaResumen($mensaje)) {
+                return $rechazo;
+            }
+            throw new RuntimeException(mb_substr($mensaje, 0, 500));
+        }
+        $ticket = trim($soap->evaluate('string(//*[local-name()="ticket"])'));
+        if (! preg_match('/\A[0-9]{1,40}\z/', $ticket)) {
+            throw new RuntimeException('Beta no devolvió un ticket válido. Verifica el envío antes de repetirlo.');
+        }
+
+        return ['estado' => 'en_proceso', 'ticket' => $ticket,
+            'mensaje' => 'SUNAT Beta recibió el resumen. Consulta el ticket para obtener el CDR.'];
+    }
+
+    public static function rechazoTasaResumen(string $mensaje): ?array
+    {
+        // Este rechazo de validación identifica una línea del XML aunque venga en un SOAP Fault.
+        if (! preg_match('/\A[^\s]*Client[.:]2992\b/i', $mensaje)) {
+            return null;
+        }
+        preg_match('/\bticket:\s*([0-9]{1,40})\b/i', $mensaje, $ticket);
+
+        return ['estado' => 'rechazado', 'codigo' => '2992', 'ticket' => $ticket[1] ?? null,
+            'mensaje' => mb_substr($mensaje, 0, 4000)];
+    }
+
+    public function consultarResumen(string $nombre, string $ruc, string $ticket): array
+    {
+        $soap = $this->solicitar('getStatus', $ruc, "<ticket>{$ticket}</ticket>");
+        $this->verificarRespuesta($soap);
+        $codigo = trim($soap->evaluate('string(//*[local-name()="statusCode"])'));
+        if ($codigo === '98') {
+            return ['resultado' => 'en_proceso', 'codigo' => $codigo, 'mensaje' => 'SUNAT Beta aún está procesando el resumen.'];
+        }
+        if ($codigo === '0127') {
+            throw new RuntimeException('0127 · SUNAT Beta no reconoce el ticket.');
+        }
+        if (! in_array($codigo, ['0', '99'], true)) {
+            throw new RuntimeException('Beta devolvió un estado de ticket desconocido.');
+        }
+
+        $resultado = $this->constancia($nombre, $soap->evaluate('string(//*[local-name()="content"])'));
+        if ($codigo === '99' && $resultado['resultado'] !== 'rechazado') {
+            throw new RuntimeException('El estado del ticket y el CDR de Beta no coinciden.');
+        }
+
+        return $resultado;
+    }
+
+    private function solicitar(string $operacion, string $ruc, string $cuerpo): DOMXPath
+    {
         $soap = <<<XML
         <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.sunat.gob.pe"
             xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
             <soapenv:Header><wsse:Security><wsse:UsernameToken>
                 <wsse:Username>{$ruc}MODDATOS</wsse:Username><wsse:Password>MODDATOS</wsse:Password>
             </wsse:UsernameToken></wsse:Security></soapenv:Header>
-            <soapenv:Body><ser:sendBill><fileName>{$nombre}.zip</fileName><contentFile>{$contenido}</contentFile></ser:sendBill></soapenv:Body>
+            <soapenv:Body><ser:{$operacion}>{$cuerpo}</ser:{$operacion}></soapenv:Body>
         </soapenv:Envelope>
         XML;
         $respuesta = Http::withoutRedirecting()->connectTimeout(5)->timeout(25)
-            ->withHeaders(['SOAPAction' => '"urn:sendBill"'])
+            ->withHeaders(['SOAPAction' => '"urn:'.$operacion.'"'])
             ->withBody($soap, 'text/xml; charset=utf-8')->post(self::URL);
-        $soap = $this->xml($respuesta->body());
-        $fault = $soap->query('//*[local-name()="Fault"]')->item(0);
-        if ($fault) {
-            return [
-                'resultado' => 'error_soap',
-                'codigo' => $soap->evaluate('string(./*[local-name()="faultcode"])', $fault),
-                'mensaje' => $soap->evaluate('string(./*[local-name()="faultstring"])', $fault),
-            ];
+        $xml = $this->xml($respuesta->body());
+        if (! $respuesta->successful() && ! $this->fallo($xml)) {
+            throw new RuntimeException('Beta respondió con un error HTTP sin detalle SOAP.');
         }
-        $cdr = base64_decode($soap->evaluate('string(//*[local-name()="applicationResponse"])'), true);
-        if (! $respuesta->successful() || ! $cdr || strlen($cdr) > 4_000_000) {
+
+        return $xml;
+    }
+
+    private function fallo(DOMXPath $soap): ?array
+    {
+        $fault = $soap->query('//*[local-name()="Fault"]')->item(0);
+
+        return $fault ? [
+            'resultado' => 'error_soap',
+            'codigo' => $soap->evaluate('string(./*[local-name()="faultcode"])', $fault),
+            'mensaje' => $soap->evaluate('string(./*[local-name()="faultstring"])', $fault),
+        ] : null;
+    }
+
+    private function verificarRespuesta(DOMXPath $soap): void
+    {
+        if ($fallo = $this->fallo($soap)) {
+            throw new RuntimeException(mb_substr($fallo['codigo'].' '.$fallo['mensaje'], 0, 500));
+        }
+    }
+
+    private function constancia(string $nombre, string $contenido): array
+    {
+        $cdr = base64_decode($contenido, true);
+        if (! $cdr || strlen($cdr) > 4_000_000) {
             throw new RuntimeException('Beta respondió sin un CDR interpretable.');
         }
 
@@ -48,9 +132,12 @@ class ServicioSunatBeta
             throw new RuntimeException('El CDR de Beta carece de una respuesta de documento.');
         }
         $codigo = trim($xmlCdr->evaluate('string(cbc:ResponseCode)', $respuestaCdr));
-        $referencia = $xmlCdr->evaluate('string(cbc:ReferenceID)', $respuestaCdr);
-        if (! preg_match('/\A[0-9]{1,10}\z/', $codigo) ||
-            ! str_ends_with($nombre, '-'.$referencia) || $referencia === '') {
+        $referencia = trim($xmlCdr->evaluate('string(cbc:ReferenceID)', $respuestaCdr));
+        $referencias = [$nombre, substr($nombre, 12)];
+        if (! preg_match('/-(?:RC|RA)-/', $nombre)) {
+            $referencias[] = substr($nombre, 15);
+        }
+        if (! preg_match('/\A[0-9]{1,10}\z/', $codigo) || ! in_array($referencia, $referencias, true)) {
             throw new RuntimeException('La constancia de Beta no corresponde al comprobante enviado.');
         }
         $mensaje = [$xmlCdr->evaluate('string(cbc:Description)', $respuestaCdr)];
@@ -64,7 +151,7 @@ class ServicioSunatBeta
         ];
     }
 
-    private function empaquetar(string $nombre, string $xml): string
+    public function empaquetar(string $nombre, string $xml): string
     {
         $ruta = tempnam(sys_get_temp_dir(), 'sunat-beta-');
         if ($ruta === false) {

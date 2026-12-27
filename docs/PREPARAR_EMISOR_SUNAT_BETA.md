@@ -110,23 +110,27 @@ Configura `SUNAT_BETA_BASE=tienda_piloto` en el `.env` privado con el nombre exa
 
 En **Historial de ventas**, pulsa **Enviar a SUNAT Beta** y confirma el uso de datos ficticios. El diálogo indica si recibiste aceptación, observaciones, rechazo, una falla SOAP o un resultado incierto. Se envía un XML individual por intento mediante `sendBill`. Si Beta requiere otro flujo para boletas, su respuesta quedará registrada para preparar el Resumen Diario. Una respuesta de Beta se guarda separada del estado tributario de la venta. [Alcance del servicio Beta](https://cpe.sunat.gob.pe/noticias/servicio-beta-para-realizar-pruebas-ubl-21)
 
-La tabla `tbl_envios_sunat_beta` conserva el operador, comprobante, hora, código y mensaje de cada intento. Cuando llega un CDR se guarda el ZIP en el directorio privado de comprobantes junto al comprobante en `beta/<RUC>/<año>/<mes>/<serie-correlativo>/cdr/intento-<id>/` con su SHA-256. La columna **Estado fiscal** muestra el último resultado Beta con su código y mensaje. En **Acciones**, **Ver respuesta de Beta** abre una aceptación registrada. Tras un resultado incierto, revisa el intento antes de volver a enviarlo manualmente. Si el proceso quedó interrumpido en estado `en_curso`, comprueba primero que el proceso terminó y revisa el intento antes de desbloquearlo operativamente. El circuito de Resumen Diario, el envío de producción y la aplicación fiscal de CDR requieren un corte posterior.
+La tabla `tbl_envios_sunat_beta` conserva el operador, comprobante, hora, código y mensaje de cada intento. Cuando llega un CDR se guarda el ZIP en el directorio privado de comprobantes junto al comprobante en `beta/<RUC>/<año>/<mes>/<serie-correlativo>/cdr/intento-<id>/` con su SHA-256. La columna **Estado fiscal** muestra el último resultado Beta con su código y mensaje. En **Acciones**, **Ver respuesta de Beta** abre una aceptación registrada. Tras un resultado incierto, revisa el intento antes de volver a enviarlo manualmente. Si el proceso quedó interrumpido en estado `en_curso`, comprueba primero que el proceso terminó y revisa el intento antes de desbloquearlo operativamente. El [Resumen Diario Beta](RESUMEN_DIARIO_BETA.md) usa un ticket y consulta su propio CDR. El envío de producción y la aplicación fiscal de CDR quedan pendientes.
 
 ## Cola y aviso al cierre
-
-En una base aislada con datos ficticios, aplica las migraciones y configura en el `.env`:
 
 ```dotenv
 SUNAT_BETA_BASE=tienda_piloto
 SUNAT_BETA_AUTOMATICO=true
-SUNAT_HORA_ALERTA=22:05
+SUNAT_HORA_ALERTA=22:00
+SUNAT_BETA_EMISOR_FICTICIO=20123456786
+SUNAT_BETA_RECEPTORES_FICTICIOS=
 ```
 
-Usa el nombre de tu base piloto. Ejecuta `php artisan config:clear`, recompila los activos y reinicia con `php artisan tienda:iniciar`. El lanzador supervisa la cola en un proceso separado de la caja. En un despliegue con otro lanzador puedes supervisar `php artisan sunat:procesar-beta --continuo`.
+Usa el nombre de tu base piloto. Para probar una factura o boleta con receptor identificado, registra en `SUNAT_BETA_RECEPTORES_FICTICIOS` los documentos de prueba autorizados, separados por comas, y usa un nombre de receptor ficticio. El cliente habitual puede usarse sin documento. Aplica las migraciones, actualiza la configuración y reinicia con `php artisan tienda:iniciar`. El lanzador supervisa la cola en otro proceso. Quien use otro lanzador puede supervisar `php artisan sunat:procesar-beta --continuo`.
 
-La cola automática se limita a nuevas boletas del cliente habitual con productos de prueba cuyos códigos empiezan por `PILOTO-`. Cada entrada se intenta una vez y la bitácora registra la respuesta. Las fallas con resultado definido quedan pendientes para **Enviar todos los pendientes**. Los resultados inciertos quedan en **Para revisión**, porque la ausencia de un CDR también puede significar que se perdió la respuesta después de transmitir. Una interrupción del proceso deja la entrada en revisión cuando vence su reserva. La factura de prueba conserva su envío manual.
+Cuando se guarda el XML firmado de una boleta, factura o nota de crédito elegible, se encola un primer intento en la misma transacción. El trabajador toma la entrada después de confirmarse la emisión. La cola valida integridad del XML, el emisor de prueba y que las líneas correspondan al catálogo `PILOTO-`. Al arrancar recupera como pendientes manuales los XML elegibles de hoy que no tienen cola ni intentos previos.
 
-Desde las 22:05, hora de Lima, la sesión web de un administrador muestra un aviso si aún hay boletas en cola, pendientes o por revisar. Si el navegador está cerrado, el aviso aparece al abrirlo después de esa hora. El botón reencola las pendientes en segundo plano. Beta está desactivado para el envío automático por defecto. El código usa el servicio Beta y conserva el estado fiscal de producción separado.
+Si falla la conexión antes de enviar, queda **Por reenviar**. Usa **Reenviar pendientes** desde Historial de ventas para intentar los pendientes de hoy y de días anteriores. El reloj de arena y la barra muestran cuántos intentos terminó el servidor y cuántos comprobantes fueron aceptados. Un rechazo o una respuesta incierta queda **Para revisión**, porque puede requerir revisar el XML o confirmar si SUNAT recibió el documento. Un reinicio conserva el historial y el avance.
+
+El encabezado muestra los fallos pendientes para todas las cuentas de caja. A las **22:00 de Lima** aparece un recordatorio si quedan documentos en cola, pendientes o para revisar. Si quedó algún fallo de días anteriores, el aviso aparece al abrir la interfaz. Los comprobantes incluidos en un lote fiscal activo quedan fuera del reenvío individual.
+
+La cola automática queda desactivada por defecto y solo utiliza SUNAT Beta. El estado y los datos de producción permanecen independientes.
 
 ### Firma de boletas, facturas y notas de crédito en la instancia de prueba
 
