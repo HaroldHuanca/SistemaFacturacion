@@ -68,7 +68,7 @@ class ArchivosComprobante
         $cdata = static fn (string $texto): string => str_replace(']]>', ']]]]><![CDATA[>', $texto);
         $receptor = $doc['receptor'];
         $empresa = (new Company)->setRuc($doc['ruc'])->setRazonSocial($cdata($doc['emisor']))
-            ->setAddress((new Address)->setCodigoPais('PE')->setCodLocal('0000')
+            ->setAddress((new Address)->setCodigoPais('PE')->setCodLocal($doc['codigo_establecimiento'] ?? '0000')
                 ->setUbigueo($doc['ubigeo'] ?? null)
                 ->setDepartamento($doc['departamento'] ?? null)->setProvincia($doc['provincia'] ?? null)
                 ->setDistrito($doc['distrito'] ?? null)->setDireccion($cdata($doc['direccion'])));

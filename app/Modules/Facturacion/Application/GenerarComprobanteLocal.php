@@ -14,9 +14,10 @@ class GenerarComprobanteLocal
 
     public function generar(int $ventaId, int $serieId, int $tipo, object $cliente, string $fecha, BigDecimal $total, bool $agrupar = false): int
     {
+        app(ConfiguracionFiscal::class)->comprobarEmisionPermitida();
         $serie = DB::table('tbl_series as s')->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
             ->where(['s.id' => $serieId, 's.tipo' => $tipo, 's.activo' => true, 'e.activo' => true])
-            ->lockForUpdate()->first(['s.*', 'e.ruc', 'e.razon_social', 'e.direccion', 'e.ubigeo', 'e.departamento', 'e.provincia', 'e.distrito']);
+            ->lockForUpdate()->first(['e.*', 's.id_empresa', 's.serie', 's.contador']);
         $patron = $tipo === 1 ? '/\AF[A-Z0-9]{3}\z/' : '/\AB[A-Z0-9]{3}\z/';
         abort_unless($serie && preg_match($patron, $serie->serie), 422, 'Selecciona una serie activa del tipo de comprobante.');
         abort_unless(preg_match('/\A[0-9]{11}\z/', $serie->ruc) && trim($serie->razon_social) !== '',
@@ -44,6 +45,7 @@ class GenerarComprobanteLocal
             'tipo' => $tipo, 'serie' => $serie->serie, 'correlativo' => $numero,
             'fecha' => new DateTimeImmutable($fecha, new DateTimeZone('America/Lima')),
             'ruc' => $serie->ruc, 'emisor' => $serie->razon_social, 'direccion' => (string) $serie->direccion,
+            'codigo_establecimiento' => $serie->codigo_establecimiento ?? '0000',
             'ubigeo' => $serie->ubigeo, 'departamento' => $serie->departamento,
             'provincia' => $serie->provincia, 'distrito' => $serie->distrito,
             'receptor' => $receptor, 'bases' => array_map('strval', $bases), 'igv' => (string) $igv,

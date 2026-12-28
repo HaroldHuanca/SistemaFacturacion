@@ -5,6 +5,7 @@ namespace App\Modules\Ventas\Application;
 use App\Modules\Facturacion\Application\ArchivosComprobante;
 use App\Modules\Facturacion\Application\BajaFiscalBeta;
 use App\Modules\Facturacion\Application\ColaSunatBeta;
+use App\Modules\Facturacion\Application\ConfiguracionFiscal;
 use App\Modules\Facturacion\Application\EnviarComprobanteBeta;
 use App\Modules\Facturacion\Application\ImprimirComprobanteLocal;
 use App\Modules\Facturacion\Application\ResumenDiarioBeta;
@@ -139,6 +140,7 @@ class RegistrarDevolucion
             $pagadoDevuelto = DB::table('tbl_devoluciones')->where('id_pago', $pago->id)->sum('reembolso');
             abort_if($total->plus($pagadoDevuelto)->isGreaterThan($pago->importe), 409, 'El importe supera el saldo del pago original.');
 
+            app(ConfiguracionFiscal::class)->comprobarEmisionPermitida();
             $fecha = now('America/Lima');
             $anular = $datos['anulacion'] ?? false;
             abort_if($anular && (! $datos['total'] || ! $completa), 422, 'La anulación exige la operación íntegra.');

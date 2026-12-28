@@ -7,6 +7,7 @@ use App\Modules\Compras\Http\CompraController;
 use App\Modules\Facturacion\Http\BajaFiscalBetaController;
 use App\Modules\Facturacion\Http\ColaSunatBetaController;
 use App\Modules\Facturacion\Http\ComprobanteLocalController;
+use App\Modules\Facturacion\Http\ConfiguracionFiscalController;
 use App\Modules\Facturacion\Http\EnvioSunatBetaController;
 use App\Modules\Facturacion\Http\ImpresoraController;
 use App\Modules\Facturacion\Http\ResumenDiarioBetaController;
@@ -70,6 +71,16 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
         Route::post('/ventas/cierre', CierreCajaController::class)->middleware('can:ajustar-inventario');
         Route::get('/ventas/notas', NotasCreditoController::class)->middleware('can:anular-venta-individual');
         Route::get('/ventas/series', SeriesDisponiblesController::class);
+        Route::prefix('configuracion/fiscal')->middleware('can:gestionar-configuracion-fiscal')->group(function () {
+            Route::get('/', [ConfiguracionFiscalController::class, 'index']);
+            Route::middleware('throttle:8,1')->group(function () {
+                Route::put('/emisor', [ConfiguracionFiscalController::class, 'emisor']);
+                Route::post('/certificado', [ConfiguracionFiscalController::class, 'certificado']);
+                Route::put('/sol', [ConfiguracionFiscalController::class, 'sol']);
+                Route::post('/preparar', [ConfiguracionFiscalController::class, 'preparar']);
+                Route::post('/activar', [ConfiguracionFiscalController::class, 'activar']);
+            });
+        });
         Route::get('/impresoras/trabajo', [ImpresoraController::class, 'trabajo'])
             ->middleware('signed:relative')->name('impresion.trabajo');
         Route::get('/impresoras', [ImpresoraController::class, 'index'])->middleware('can:gestionar-impresoras');
@@ -159,3 +170,6 @@ Route::view('/compras/historial', 'compras')->middleware(['auth:web', EnsureActi
 Route::view('/lectores', 'lectores')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-lectores', 'cache.headers:no_store']);
 
 Route::view('/impresoras', 'impresoras')->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-impresoras', 'cache.headers:no_store']);
+
+Route::view('/configuracion/fiscal', 'configuracion-fiscal')
+    ->middleware(['auth:web', EnsureActiveUser::class, 'auth.session', 'can:gestionar-configuracion-fiscal', 'cache.headers:no_store']);

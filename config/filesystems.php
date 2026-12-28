@@ -38,6 +38,13 @@ return [
             'report' => false,
         ],
 
+        'certificados_fiscales' => [
+            'driver' => 'local',
+            'root' => storage_path('certificates/produccion'),
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
+        ],
+
         'comprobantes' => [
             'driver' => 'local',
             'root' => env('COMPROBANTES_DIRECTORIO') ?: storage_path('documentos'),

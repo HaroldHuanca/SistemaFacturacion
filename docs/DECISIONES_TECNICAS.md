@@ -64,3 +64,7 @@ El registro de lotes fiscales se amplía con tipo, fecha del folio y motivo de b
 ### Intento inmediato y reenvío de comprobantes
 
 La cola Beta crea una entrada por comprobante firmado dentro de la transacción de emisión. El trabajador intenta el envío al confirmar la transacción. Un reenvío manual registra sus comprobantes y el resultado de cada intento para mostrar avance entre sesiones. Los rechazos y las respuestas inciertas requieren revisión. La cola de pruebas conserva la separación con producción.
+
+### Configuración fiscal y corte a producción
+
+El administrador guarda los datos del emisor por separado de la preparación de sus series. La preparación requiere una base de producción identificada explícitamente, el último B001 asignado en el sistema anterior y confirmación con la contraseña de la cuenta local. Los correlativos se aplican bajo bloqueo y nunca se disminuyen. El certificado se conserva en un disco privado y sus credenciales se cifran. La activación se mantiene bloqueada hasta integrar el transporte y el trabajador de producción.

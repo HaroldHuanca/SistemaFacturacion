@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+**Configuración fiscal.** La pantalla de administración registra el emisor, guarda el certificado y las credenciales SOL en privado, y prepara B001 y F001 desde la fecha de corte. El envío real y su activación quedan pendientes. [Configuración fiscal](CONFIGURACION_FISCAL.md).
+
 **Cola fiscal Beta.** Envía una vez en segundo plano los XML firmados de boletas, facturas y notas de crédito ficticias. Historial de ventas ofrece **Reenviar pendientes** con avance persistente. El encabezado muestra el contador y alerta a las 22:00 o al abrir caja con fallos anteriores. Queda pendiente validar en una sesión piloto con Beta habilitado y definir la conexión de producción. [Cola fiscal](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
 
 **Bajas fiscales en Beta.** Historial de ventas prepara RA para facturas y RC con estado Anulado para boletas, incluidos los tipos de nota vinculados. Permite revisar el XML, enviar, consultar el ticket y descargar el CDR. Se aplicó la migración de bajas en la base local y en el piloto. Queda probar la respuesta remota de Beta para ambas variantes. [Guía de bajas](BAJAS_FISCALES_BETA.md).

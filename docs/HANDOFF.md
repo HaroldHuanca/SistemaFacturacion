@@ -1,5 +1,7 @@
 # Continuación del proyecto
 
+Para el corte fiscal, usar **Configuración fiscal**. Cargar el emisor y las credenciales en la base operativa designada. Después de cerrar B001 en el Facturador anterior, conciliar e introducir el último número asignado. El siguiente incremento es integrar el envío de producción y desbloquear su activación. [Configuración fiscal](CONFIGURACION_FISCAL.md).
+
 Para probar la cola fiscal, configura el emisor y los receptores ficticios en el piloto, activa `SUNAT_BETA_AUTOMATICO` y arranca con `php artisan tienda:iniciar`. Comprueba el primer intento, la recuperación de pendientes y el avance en **Historial de ventas**. [Configuración de la cola](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
 
 Para probar bajas en esta PC, usa el piloto del puerto 8012. Desde **Historial de ventas** prueba primero un RA sobre una factura ficticia aceptada y después un RC con una boleta ficticia nunca otorgada. Guarda el resultado del ticket y del CDR de cada variante. [Recorrido de baja fiscal](BAJAS_FISCALES_BETA.md).

@@ -14,8 +14,10 @@ import Terceros from './Terceros.vue'
 import GestionLectores from './GestionLectores.vue'
 import Productos from './Productos.vue'
 import Impresoras from './Impresoras.vue'
+import ConfiguracionFiscal from './ConfiguracionFiscal.vue'
 
 const pantallas: Record<string, Component> = {
+    'configuracion-fiscal': ConfiguracionFiscal,
     'resumenes-diarios': ResumenesDiarios,
     'notas-credito': NotasCredito,
     'ventas-individuales': VentasIndividuales, 'historial-ventas': HistorialVentas, ventas: Ventas, inventario: Inventario,
