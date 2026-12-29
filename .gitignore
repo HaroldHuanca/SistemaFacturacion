@@ -48,3 +48,6 @@
 
 # Caché local de Piper y archivos temporales de síntesis
 /storage/app/private/audio-precios/
+
+# Catálogo filtrado con datos comerciales del local
+/legacy/bdtienda_filtrada.sql

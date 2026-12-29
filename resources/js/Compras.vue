@@ -96,18 +96,14 @@ async function open(id: number) {
 
 async function choose(item: PresentacionSugerida) {
     if (busy.value || form.value?.estado !== 1) return
-    let agregada = false
     await run(async () => {
         const producto = await api<Product & { presentaciones: Presentation[] }>('/api/v1/productos/' + item.id_producto)
         const presentacion = producto.presentaciones.find(row => row.id === item.id && row.activo)
         if (!producto.activo || !presentacion) throw new Error('La presentación ya no está activa.')
         addLine(producto, presentacion, modoBonificacion.value)
-        agregada = true
     })
     await nextTick()
-    const [primeraCantidad] = agregada ? camposCompra('cantidad') : []
-    if (primeraCantidad) enfocarCampo(primeraCantidad)
-    else buscador.value?.focus()
+    buscador.value?.focus()
 }
 
 async function buscarPorLector(codigo: string) {

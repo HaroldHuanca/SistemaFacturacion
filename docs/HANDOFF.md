@@ -1,5 +1,7 @@
 # Continuación del proyecto
 
+Para cargar el catálogo operativo, usa el respaldo privado `legacy/bdtienda_filtrada.sql` y `tienda:importar-catalogo-produccion`. Revisa primero la vista previa. El archivo contiene 781 productos, de los cuales 729 son gravados, 8 exonerados y 44 por revisar. Conciliar los saldos de apertura por separado. [Carga del catálogo](CONFIGURACION_FISCAL.md#cargar-el-catálogo-filtrado-de-producción).
+
 Para el corte fiscal, usar **Configuración fiscal**. Cargar el emisor y las credenciales en la base operativa designada. Después de cerrar B001 en el Facturador anterior, conciliar e introducir el último número asignado. El siguiente incremento es integrar el envío de producción y desbloquear su activación. [Configuración fiscal](CONFIGURACION_FISCAL.md).
 
 Para probar la cola fiscal, configura el emisor y los receptores ficticios en el piloto, activa `SUNAT_BETA_AUTOMATICO` y arranca con `php artisan tienda:iniciar`. Comprueba el primer intento, la recuperación de pendientes y el avance en **Historial de ventas**. [Configuración de la cola](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
@@ -40,7 +42,7 @@ El encabezado permite probar las voces locales y un administrador puede elegir l
 
 El script de despliegue del negocio puede ejecutar `php artisan tienda:iniciar` en segundo plano. Este comando incluye la voz de caja, que necesita acceso a una salida de audio desde la cuenta de servicio. [Interfaz de caja](INTERFAZ_CAJA.md).
 
-En el próximo piloto de caja, comprobar que el buscador conserva el foco al agregar una línea desde el teclado, con el ratón o con un lector reservado. [Interfaz de caja](INTERFAZ_CAJA.md).
+En Compras se verificó en navegador que el buscador recupera el foco al agregar una línea con el teclado, el ratón o una lectura USB simulada. En el próximo piloto, comprobarlo con el lector físico reservado para Compras. [Interfaz de caja](INTERFAZ_CAJA.md).
 
 **Caja USB rápida.** Laravel registra una venta individual pendiente por cada presentación activa escaneada con el lector libre, con independencia de la pantalla web. Para lectores existentes, verificar la atribución del operador antes del piloto. Al cambiar de pantalla por un enlace en la misma pestaña, la navegación espera la liberación del lector. [Lectores USB](LECTORES_USB.md).
 

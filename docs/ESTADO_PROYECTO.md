@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+**Catálogo filtrado para producción.** Disponible la vista previa y la carga transaccional con los campos `tributacion` y `exonerado`. Los saldos de apertura y los productos por revisar requieren confirmación antes de operar. [Carga del catálogo](CONFIGURACION_FISCAL.md#cargar-el-catálogo-filtrado-de-producción).
+
 **Configuración fiscal.** La pantalla de administración registra el emisor, guarda el certificado y las credenciales SOL en privado, y prepara B001 y F001 desde la fecha de corte. El envío real y su activación quedan pendientes. [Configuración fiscal](CONFIGURACION_FISCAL.md).
 
 **Cola fiscal Beta.** Envía una vez en segundo plano los XML firmados de boletas, facturas y notas de crédito ficticias. Historial de ventas ofrece **Reenviar pendientes** con avance persistente. El encabezado muestra el contador y alerta a las 22:00 o al abrir caja con fallos anteriores. Queda pendiente validar en una sesión piloto con Beta habilitado y definir la conexión de producción. [Cola fiscal](PREPARAR_EMISOR_SUNAT_BETA.md#cola-y-aviso-al-cierre)
@@ -67,7 +69,7 @@ La voz de caja usa la voz femenina Daniela de Piper, con acento rioplatense y bo
 
 El arranque de desarrollo con `php artisan tienda:iniciar` supervisa Laravel y el adaptador USB desde un solo proceso. [Lectores USB](LECTORES_USB.md).
 
-El buscador de productos recupera el foco después de agregar líneas en caja o compras y después de guardar fichas del catálogo. [Interfaz de caja](INTERFAZ_CAJA.md).
+El buscador de productos recupera el foco después de agregar líneas en caja o Compras y después de guardar fichas del catálogo. En el detalle de Compras, **Enter** permite avanzar por la misma columna. [Interfaz de caja](INTERFAZ_CAJA.md) · [Compras](COMPRAS.md).
 
 **Caja USB rápida.** Laravel registra una venta individual pendiente por cada presentación activa escaneada con el lector libre, con independencia de la pantalla web. Para lectores existentes, verificar la atribución del operador antes del piloto. Al cambiar de pantalla por un enlace en la misma pestaña, la navegación espera la liberación del lector. [Lectores USB](LECTORES_USB.md).
 
