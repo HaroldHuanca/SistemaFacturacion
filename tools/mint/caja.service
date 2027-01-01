@@ -1,0 +1,11 @@
+[Unit]
+Description=Caja de facturación con lectores USB y voz local
+
+[Service]
+Type=simple
+WorkingDirectory=%h/SistemaFacturacion
+ExecStart=/usr/bin/php artisan tienda:iniciar --host=127.0.0.1 --port=8000
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=30

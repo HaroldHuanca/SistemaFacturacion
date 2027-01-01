@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Iniciar servidor de caja
+Exec=/usr/bin/systemctl --user start caja.service
+Terminal=false
+X-GNOME-Autostart-enabled=true

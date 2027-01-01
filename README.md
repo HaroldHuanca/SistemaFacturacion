@@ -1,5 +1,7 @@
 # Sistema de facturación
 
+[Arranque de producción y acceso desde el panel de Linux Mint](LANZAR_PRODUCCION.md)
+
 Empieza con la guía de tu distribución. Ambas cubren la instalación y actualización, la migración de datos, los lectores, Piper y las pruebas de boletas y facturas.
 
 - [Guía general para Arch Linux](docs/PILOTO_ARCH_LINUX.md)

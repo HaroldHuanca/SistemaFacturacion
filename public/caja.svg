@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <title>Caja · Facturación</title>
+  <rect width="128" height="128" rx="28" fill="#07364b"/>
+  <path fill="#fff" d="M25 108V19l10 6 10-6 10 6 10-6 10 6 10-6 10 6v83l-10-6-10 6-10-6-10 6-10-6-10 6z"/>
+  <path stroke="#07364b" stroke-width="8" stroke-linecap="round" d="M42 43h36M42 61h17M42 79h9"/>
+  <circle cx="89" cy="85" r="30" fill="#24dfa9" stroke="#07364b" stroke-width="5"/>
+  <path fill="none" stroke="#07364b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="m76 85 9 9 17-19"/>
+</svg>

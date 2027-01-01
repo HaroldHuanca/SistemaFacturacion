@@ -1,5 +1,7 @@
 # Decisiones técnicas
 
+- En Mint, el autoinicio de la sesión gráfica inicia una unidad systemd de usuario para conservar el acceso local a USB y sonido. Se reutiliza tienda:iniciar con escucha local por defecto. Queda pendiente separar los procesos auxiliares del servidor de desarrollo para desplegar PHP-FPM.
+
 - Al importar un PKCS#12 con cifrado antiguo se habilita el proveedor legacy solo para un proceso local de /usr/bin/php con la extensión OpenSSL integrada. El proceso recibe la contraseña y el archivo por entrada estándar y devuelve una copia cifrada con la misma contraseña. La aplicación verifica la copia con su configuración habitual antes de guardarla y conserva los controles de RUC, vigencia y clave privada. Los archivos compatibles se guardan sin conversión.
 - La identidad del lector USB se calcula a partir del fabricante, modelo, interfaz y número de serie o puerto. Laravel reconoce las huellas anteriores anunciadas por el adaptador sin cambiar IDs ni relaciones. Tras reconectar, el adaptador abre únicamente equipos vinculados que tengan acceso en Linux. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
 
