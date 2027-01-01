@@ -23,7 +23,7 @@
         @if ($doc['tipo'] === 7)
             <p>Comprobante original {{ $doc['folio_original'] }}<br>{{ $doc['motivo'] }}</p>
         @endif
-        <p class="aviso">VISTA PREVIA · NO ENVIADO A SUNAT</p>
+        <p class="aviso">{{ !empty($doc['produccion']) ? 'VISTA PREVIA · CONSULTA EL ESTADO EN EL HISTORIAL' : 'VISTA PREVIA · NO ENVIADO A SUNAT' }}</p>
     </header>
     <p>Fecha {{ $doc['fecha']->format('d/m/Y H:i') }}<br>Cliente {{ $doc['receptor']['nombre'] }}
         @if ($doc['receptor']['tipo'] !== '0')

@@ -5,12 +5,14 @@ use App\Modules\Acceso\Http\SellerController;
 use App\Modules\Acceso\Http\SessionController;
 use App\Modules\Compras\Http\CompraController;
 use App\Modules\Facturacion\Http\BajaFiscalBetaController;
+use App\Modules\Facturacion\Http\BoletaProduccionController;
 use App\Modules\Facturacion\Http\ColaSunatBetaController;
 use App\Modules\Facturacion\Http\ComprobanteLocalController;
 use App\Modules\Facturacion\Http\ConfiguracionFiscalController;
 use App\Modules\Facturacion\Http\EnvioSunatBetaController;
 use App\Modules\Facturacion\Http\ImpresoraController;
 use App\Modules\Facturacion\Http\ResumenDiarioBetaController;
+use App\Modules\Facturacion\Http\ResumenProduccionController;
 use App\Modules\Inventario\Http\InventarioController;
 use App\Modules\Lectores\Http\DispositivosLinuxController;
 use App\Modules\Lectores\Http\LectorController;
@@ -85,6 +87,18 @@ Route::prefix('api/v1')->middleware('cache.headers:no_store')->group(function ()
             ->middleware('signed:relative')->name('impresion.trabajo');
         Route::get('/impresoras', [ImpresoraController::class, 'index'])->middleware('can:gestionar-impresoras');
         Route::put('/impresoras', [ImpresoraController::class, 'guardar'])->middleware('can:gestionar-impresoras');
+        Route::prefix('comprobantes/{comprobante}/sunat-produccion')->middleware('can:gestionar-configuracion-fiscal')->group(function () {
+            Route::post('/', [BoletaProduccionController::class, 'enviar'])->whereNumber('comprobante')->middleware('throttle:10,1');
+            Route::get('/cdr', [BoletaProduccionController::class, 'cdr'])->whereNumber('comprobante');
+        });
+        Route::prefix('comprobantes/sunat-produccion/resumenes')->middleware('can:gestionar-configuracion-fiscal')->group(function () {
+            Route::get('/', [ResumenProduccionController::class, 'index']);
+            Route::post('/', [ResumenProduccionController::class, 'generar'])->middleware('throttle:6,1');
+            Route::post('/{resumen}/envio', [ResumenProduccionController::class, 'enviar'])->whereNumber('resumen')->middleware('throttle:6,1');
+            Route::post('/{resumen}/consulta', [ResumenProduccionController::class, 'consultar'])->whereNumber('resumen')->middleware('throttle:15,1');
+            Route::get('/{resumen}/{formato}', [ResumenProduccionController::class, 'archivo'])
+                ->whereNumber('resumen')->whereIn('formato', ['xml', 'zip', 'cdr']);
+        });
         Route::prefix('comprobantes/sunat-beta/resumenes')->middleware('can:anular-venta-individual')->group(function () {
             Route::get('/', [ResumenDiarioBetaController::class, 'index']);
             Route::post('/', [ResumenDiarioBetaController::class, 'generar'])->middleware('throttle:6,1');

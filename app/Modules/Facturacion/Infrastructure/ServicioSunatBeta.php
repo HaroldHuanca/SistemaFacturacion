@@ -41,7 +41,7 @@ class ServicioSunatBeta
         }
 
         return ['estado' => 'en_proceso', 'ticket' => $ticket,
-            'mensaje' => 'SUNAT Beta recibió el resumen. Consulta el ticket para obtener el CDR.'];
+            'mensaje' => 'SUNAT recibió el resumen. Consulta el ticket para obtener el CDR.'];
     }
 
     public static function rechazoTasaResumen(string $mensaje): ?array
@@ -62,7 +62,7 @@ class ServicioSunatBeta
         $this->verificarRespuesta($soap);
         $codigo = trim($soap->evaluate('string(//*[local-name()="statusCode"])'));
         if ($codigo === '98') {
-            return ['resultado' => 'en_proceso', 'codigo' => $codigo, 'mensaje' => 'SUNAT Beta aún está procesando el resumen.'];
+            return ['resultado' => 'en_proceso', 'codigo' => $codigo, 'mensaje' => 'SUNAT aún está procesando el resumen.'];
         }
         if ($codigo === '0127') {
             throw new RuntimeException('0127 · SUNAT Beta no reconoce el ticket.');
@@ -79,20 +79,28 @@ class ServicioSunatBeta
         return $resultado;
     }
 
+    protected function acceso(string $ruc, string $operacion): array
+    {
+        return [self::URL, $ruc.'MODDATOS', 'MODDATOS'];
+    }
+
     private function solicitar(string $operacion, string $ruc, string $cuerpo): DOMXPath
     {
+        [$url, $usuario, $clave] = $this->acceso($ruc, $operacion);
+        $usuario = htmlspecialchars($usuario, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $clave = htmlspecialchars($clave, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $soap = <<<XML
         <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.sunat.gob.pe"
             xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
             <soapenv:Header><wsse:Security><wsse:UsernameToken>
-                <wsse:Username>{$ruc}MODDATOS</wsse:Username><wsse:Password>MODDATOS</wsse:Password>
+                <wsse:Username>{$usuario}</wsse:Username><wsse:Password>{$clave}</wsse:Password>
             </wsse:UsernameToken></wsse:Security></soapenv:Header>
             <soapenv:Body><ser:{$operacion}>{$cuerpo}</ser:{$operacion}></soapenv:Body>
         </soapenv:Envelope>
         XML;
         $respuesta = Http::withoutRedirecting()->connectTimeout(5)->timeout(25)
             ->withHeaders(['SOAPAction' => '"urn:'.$operacion.'"'])
-            ->withBody($soap, 'text/xml; charset=utf-8')->post(self::URL);
+            ->withBody($soap, 'text/xml; charset=utf-8')->post($url);
         $xml = $this->xml($respuesta->body());
         if (! $respuesta->successful() && ! $this->fallo($xml)) {
             throw new RuntimeException('Beta respondió con un error HTTP sin detalle SOAP.');
@@ -127,7 +135,8 @@ class ServicioSunatBeta
         }
 
         $xmlCdr = $this->leerCdr($nombre, $cdr);
-        $respuestaCdr = $xmlCdr->query('/ar:ApplicationResponse/cac:DocumentResponse/cac:Response')->item(0);
+        $respuestas = $xmlCdr->query('/ar:ApplicationResponse/cac:DocumentResponse/cac:Response');
+        $respuestaCdr = $respuestas->length === 1 ? $respuestas->item(0) : null;
         if (! $respuestaCdr) {
             throw new RuntimeException('El CDR de Beta carece de una respuesta de documento.');
         }
@@ -141,8 +150,10 @@ class ServicioSunatBeta
             throw new RuntimeException('La constancia de Beta no corresponde al comprobante enviado.');
         }
         $mensaje = [$xmlCdr->evaluate('string(cbc:Description)', $respuestaCdr)];
-        foreach ($xmlCdr->query('/ar:ApplicationResponse/cbc:Note') as $nota) {
-            $mensaje[] = $nota->textContent;
+        foreach ($xmlCdr->query('//cbc:Note | //cac:Status/cbc:StatusReason | //cac:Status/cbc:StatusReasonCode') as $nota) {
+            if (trim($nota->textContent) !== '') {
+                $mensaje[] = trim($nota->textContent);
+            }
         }
 
         return [

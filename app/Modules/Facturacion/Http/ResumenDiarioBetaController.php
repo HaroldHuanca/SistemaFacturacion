@@ -14,7 +14,7 @@ class ResumenDiarioBetaController
     public function index(Request $request): JsonResponse
     {
         $fecha = $this->fecha($request);
-        if (! ResumenDiarioBeta::habilitado()) {
+        if (! $this->disponible()) {
             return response()->json(['habilitado' => false]);
         }
 
@@ -26,7 +26,7 @@ class ResumenDiarioBetaController
     public function generar(Request $request): JsonResponse
     {
         $this->habilitado();
-        $request->validate(['operacion_ficticia' => ['accepted']]);
+        $request->validate([($this->resumenes->produccion() ? 'confirmar_produccion' : 'operacion_ficticia') => ['accepted']]);
 
         return response()->json(['id' => $this->resumenes->generar($this->fecha($request), $request->user()->id)], 201);
     }
@@ -34,7 +34,7 @@ class ResumenDiarioBetaController
     public function enviar(Request $request, int $resumen): JsonResponse
     {
         $this->habilitado();
-        $request->validate(['operacion_ficticia' => ['accepted']]);
+        $request->validate([($this->resumenes->produccion() ? 'confirmar_produccion' : 'operacion_ficticia') => ['accepted']]);
 
         return response()->json($this->resumenes->enviar($resumen));
     }
@@ -66,8 +66,13 @@ class ResumenDiarioBetaController
         return $datos['fecha'] ?? $hoy;
     }
 
+    protected function disponible(): bool
+    {
+        return ResumenDiarioBeta::habilitado();
+    }
+
     private function habilitado(): void
     {
-        abort_unless(ResumenDiarioBeta::habilitado(), 409, 'El resumen diario Beta está deshabilitado para esta base.');
+        abort_unless($this->disponible(), 409, 'El resumen diario está deshabilitado para esta base.');
     }
 }

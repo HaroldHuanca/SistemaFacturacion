@@ -77,8 +77,47 @@ class HistorialVentasController
         $porResumen = $beta ? ResumenDiarioBeta::resultados($comprobantes->all()) : collect();
         $bajas = $beta ? BajaFiscalBeta::estados($comprobantes->all()) : collect();
         $elegiblesBaja = $beta ? BajaFiscalBeta::elegibles($comprobantes->all()) : [];
+        $produccion = app(\App\Modules\Facturacion\Application\ConfiguracionFiscal::class)->baseProduccion();
+        $estados = $produccion && $comprobantes->isNotEmpty() ? ResumenDiarioBeta::consultaEmisiones()
+            ->whereIn('rd.id_comprobante', $comprobantes)->orderBy('r.id')
+            ->pluck('r.estado', 'rd.id_comprobante') : collect();
+        $adminProduccion = $produccion && $request->user()->can('gestionar-configuracion-fiscal')
+            && app(\App\Modules\Facturacion\Application\ConfiguracionFiscal::class)->activa();
+        $individuales = $produccion && $comprobantes->isNotEmpty()
+            ? DB::table(\App\Modules\Facturacion\Application\EnviarBoletaProduccion::TABLA)
+                ->whereIn('id_comprobante', $comprobantes)->get(['id_comprobante', 'resultado', 'codigo', 'mensaje', 'hash_cdr'])
+                ->keyBy('id_comprobante') : collect();
         $enCola = $beta ? ColaSunatBeta::ocupados($comprobantes->all()) : [];
-        $ventas->through(function ($venta) use ($respuestasBeta, $porResumen, $pruebas, $beta, $folios, $bajas, $elegiblesBaja, $enCola) {
+        $ventas->through(function ($venta) use ($respuestasBeta, $porResumen, $pruebas, $beta, $folios, $bajas, $elegiblesBaja, $enCola, $produccion, $estados, $individuales, $adminProduccion) {
+            if ($produccion && $venta->comprobante) {
+                $venta->estado_fiscal = match ($estados->get($venta->comprobante)) {
+                    'aceptado' => 'SUNAT aceptó el resumen',
+                    'observado' => 'Aceptado con observaciones',
+                    'rechazado' => 'Resumen rechazado',
+                    'generado' => 'Resumen firmado, pendiente de envío',
+                    'en_proceso' => 'Consultar ticket de SUNAT',
+                    'incierto' => 'Envío por confirmar',
+                    default => 'Boleta pendiente de envío',
+                };
+            }
+            if ($produccion && $venta->comprobante) {
+                $individual = $individuales->get($venta->comprobante);
+                if ($individual) {
+                    $venta->estado_fiscal = match ($individual->resultado) {
+                        'aceptado' => 'Aceptada sin observaciones en el CDR',
+                        'observado' => 'Aceptada con observaciones',
+                        'rechazado' => 'Boleta rechazada',
+                        default => 'Envío individual por confirmar',
+                    };
+                    if ($adminProduccion) {
+                        $venta->individual = ['resultado' => $individual->resultado, 'codigo' => $individual->codigo,
+                            'mensaje' => $individual->mensaje, 'cdr' => (bool) $individual->hash_cdr];
+                    }
+                }
+                $venta->puede_enviar_individual = $adminProduccion && ! $individual
+                    && ! $estados->has($venta->comprobante) && str_starts_with($folios->get($venta->comprobante) ?? '', 'B001-')
+                    && substr($venta->fecha_hora, 0, 10) === now('America/Lima')->toDateString();
+            }
             $resumen = $porResumen->get($venta->comprobante);
             $venta->baja_beta = $bajas->get($venta->comprobante);
             $venta->puede_baja_beta = in_array((int) $venta->comprobante, $elegiblesBaja, true);

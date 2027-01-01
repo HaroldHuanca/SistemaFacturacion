@@ -109,6 +109,9 @@ class ArchivosComprobante
         if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             throw new RuntimeException('Los datos contienen caracteres incompatibles con el XML UBL.');
         }
+        if (app(ConfiguracionFiscal::class)->baseProduccion()) {
+            return $this->firmarProduccion($xml, $doc['ruc']);
+        }
         if ($directorio = $this->directorioCertificadoBeta($doc['ruc'])) {
             return $this->firmar($xml, $doc['ruc'], $directorio);
         }
@@ -155,12 +158,28 @@ class ArchivosComprobante
         return is_dir($ruta) ? $ruta : null;
     }
 
+    public function firmarProduccion(string $xml, string $ruc): string
+    {
+        $config = app(ConfiguracionFiscal::class)->credenciales($ruc);
+        $p12 = Storage::disk('certificados_fiscales')->get($config->ruta_certificado);
+        $clave = \Illuminate\Support\Facades\Crypt::decryptString($config->clave_certificado);
+        abort_unless($p12, 409, 'No se encuentra el certificado de producción.');
+
+        return $this->firmarConCertificado($xml, $p12, $clave, true, $ruc);
+    }
+
     private function firmar(string $xml, string $ruc, ?string $directorioBeta = null): string
     {
         $ruta = $directorioBeta ? $directorioBeta.'/test.p12' : storage_path('certificates/'.$ruc.'.p12');
         $clave = $directorioBeta ? @file_get_contents($directorioBeta.'/clave') : config('comprobantes.clave_certificado');
         abort_if($directorioBeta && ! $clave, 409, 'Falta la clave del certificado de pruebas.');
         $p12 = is_readable($ruta) ? file_get_contents($ruta) : false;
+        return $this->firmarConCertificado($xml, $p12 ?: '', (string) $clave, (bool) $directorioBeta);
+    }
+
+    private function firmarConCertificado(string $xml, #[\SensitiveParameter] string $p12,
+        #[\SensitiveParameter] string $clave, bool $sha256, ?string $ruc = null): string
+    {
         $certificado = [];
         abort_unless($p12 && @openssl_pkcs12_read($p12, $certificado, (string) $clave)
             && isset($certificado['cert'], $certificado['pkey']), 409, 'El certificado local del emisor no se pudo abrir.');
@@ -169,7 +188,11 @@ class ArchivosComprobante
             && openssl_x509_check_private_key($certificado['cert'], $certificado['pkey']), 409,
             'El certificado local no está vigente o su clave privada no corresponde.');
         $firmador = new SignedXml;
-        if ($directorioBeta) {
+        if ($ruc !== null) {
+            abort_unless(preg_match('/(?<![0-9])'.preg_quote($ruc, '/').'(?![0-9])/', json_encode($metadata['subject'])),
+                409, 'El certificado no corresponde al emisor activo.');
+        }
+        if ($sha256) {
             $firmador->setSignatureAlgorithm(XMLSecurityKey::RSA_SHA256);
             $firmador->setDigestAlgorithm(XMLSecurityDSig::SHA256);
         }

@@ -77,10 +77,17 @@ class ConfiguracionFiscalController
         return $this->index();
     }
 
-    public function activar(Request $request): never
+    public function activar(Request $request): JsonResponse
     {
-        $this->confirmar($request);
-        $this->configuracion->activar();
+        $actor = $this->confirmar($request);
+        abort_unless($this->configuracion->estado()['activar_disponible'], 409, 'Revisa los requisitos de activación.');
+        $datos = $request->validate([
+            'see_directo' => ['accepted'], 'ultimo_rc' => ['required', 'integer', 'between:0,99998'],
+            'siguiente' => ['required', 'integer', 'between:1,99999999'],
+        ]);
+        $this->configuracion->activar($actor, (int) $datos['ultimo_rc'], (int) $datos['siguiente']);
+
+        return $this->index();
     }
 
     private function confirmar(Request $request): int

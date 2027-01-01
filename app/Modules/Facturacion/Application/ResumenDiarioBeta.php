@@ -24,6 +24,11 @@ class ResumenDiarioBeta
         private XmlComunicacionBaja $xmlBaja,
     ) {}
 
+    public function produccion(): bool
+    {
+        return $this->sunat instanceof \App\Modules\Facturacion\Infrastructure\ServicioSunatProduccion;
+    }
+
     public static function habilitado(): bool
     {
         return EnviarComprobanteBeta::habilitado() && Schema::hasTable('tbl_resumenes_diarios');
@@ -121,6 +126,20 @@ class ResumenDiarioBeta
     private function crearLote(object $empresa, string $fecha, int $actor, Collection $documentos, ?string $motivo = null): int
     {
         $primero = $documentos->first();
+        $inicio = 0;
+        if ($this->produccion()) {
+            $config = app(ConfiguracionFiscal::class)->credenciales($empresa->ruc);
+            $this->verificarFecha($fecha);
+            abort_if($motivo !== null, 409, 'Las bajas de producción no están habilitadas.');
+            if (substr($config->activado_en, 0, 10) === $fecha) {
+                $inicio = (int) $config->ultimo_rc_corte;
+            }
+            foreach ($documentos as $doc) {
+                $contenido = Storage::disk('comprobantes')->get($doc->ruta_xml);
+                abort_unless($contenido && hash_equals($doc->hash_xml, hash('sha256', $contenido, true)),
+                    409, 'Revisa la integridad de las boletas antes de generar el resumen.');
+            }
+        }
         $tipoOriginal = (int) ($primero->tipo_original ?? $primero->tipo);
         $tipo = $motivo !== null && $tipoOriginal === 1 ? 'RA' : 'RC';
         $generacion = now('America/Lima')->toDateString();
@@ -128,11 +147,13 @@ class ResumenDiarioBeta
         $numero = 1 + (int) DB::table('tbl_resumenes_diarios')->where([
             'id_empresa' => $empresa->id, 'tipo' => $tipo, 'fecha_folio' => $folio,
         ])->max('correlativo');
+        $numero = max($inicio + 1, $numero);
         abort_if($numero > 99999, 409, 'Se agotaron los correlativos de este día.');
         $xml = $tipo === 'RA'
             ? $this->xmlBaja->construir($empresa, $primero, $fecha, $generacion, $numero, $motivo)
             : $this->xml->construir($empresa, $fecha, $generacion, $numero, $documentos, baja: $motivo !== null);
-        $xml = $this->archivos->firmarLoteBeta($xml, $empresa->ruc);
+        $xml = $this->produccion() ? $this->archivos->firmarProduccion($xml, $empresa->ruc)
+            : $this->archivos->firmarLoteBeta($xml, $empresa->ruc);
         $lote = (object) ['ruc' => $empresa->ruc, 'tipo' => $tipo, 'fecha_folio' => $folio, 'correlativo' => $numero];
         $zip = $this->sunat->empaquetar($this->nombreResumen($lote).'.xml', $xml);
         $ruta = $this->ruta($lote);
@@ -162,14 +183,25 @@ class ResumenDiarioBeta
             $origenes = DB::table('tbl_comprobantes')->whereIn('id', $ids)
                 ->get(['id', 'id_comprobante_referencia'])->map(fn ($doc) => $doc->id_comprobante_referencia ?? $doc->id)
                 ->map(fn ($origen) => (int) $origen)->unique()->values()->all();
-            abort_unless($origenes && count(EnviarComprobanteBeta::comprobantesDePrueba($origenes)) === count($origenes), 409,
-                'El resumen contiene comprobantes fuera del catálogo ficticio.');
+            if ($this->produccion()) {
+                $this->verificarFecha($resumen->fecha_referencia);
+                app(ConfiguracionFiscal::class)->credenciales($resumen->ruc);
+                abort_unless($ids && $resumen->tipo === 'RC' && $resumen->motivo_baja === null
+                    && DB::table('tbl_comprobantes')->whereIn('id', $ids)->where('tipo', 3)->where('estado', 1)
+                        ->where('id_empresa', $resumen->id_empresa)->where('ruta_xml', 'like', 'produccion/%')->count() === count($ids),
+                    409, 'Revisa las boletas del resumen.');
+                $this->leerArchivo($resumen, 'xml');
+            } else {
+                abort_unless($origenes && count(EnviarComprobanteBeta::comprobantesDePrueba($origenes)) === count($origenes), 409,
+                    'El resumen contiene comprobantes fuera del catálogo ficticio.');
+            }
             if ($resumen->motivo_baja !== null) {
                 BajaFiscalBeta::verificarPlazo($resumen->fecha_referencia);
             }
             $zip = $this->leerArchivo($resumen, 'zip');
             // Se persiste antes de llamar a SUNAT para impedir repetir un envío tras una caída.
-            $this->actualizar($resumen->id, ['estado' => 'incierto', 'enviado_en' => now('America/Lima')]);
+            abort_unless(DB::table('tbl_resumenes_diarios')->where('id', $resumen->id)->where('estado', 'generado')
+                ->update(['estado' => 'incierto', 'enviado_en' => now('America/Lima')]) === 1, 409, 'El envío ya fue iniciado.');
             try {
                 $datos = $this->sunat->enviarResumen($this->nombreResumen($resumen), $resumen->ruc, $zip);
             } catch (ConnectionException|RuntimeException $error) {
@@ -207,6 +239,13 @@ class ResumenDiarioBeta
             DB::transaction(function () use ($resumen, $datos) {
                 $this->actualizar($resumen->id, $datos);
                 if (in_array($datos['estado'], ['aceptado', 'observado'], true)) {
+                    if ($this->produccion()) {
+                        DB::table('tbl_comprobantes')->whereIn('id', self::consultaVinculos()
+                            ->where('rd.id_resumen', $resumen->id)->select('rd.id_comprobante'))
+                            ->update(['estado' => $datos['estado'] === 'aceptado' ? 4 : 5]);
+
+                        return;
+                    }
                     $cola = app(ColaSunatBeta::class);
                     foreach (self::consultaVinculos()->where('rd.id_resumen', $resumen->id)->pluck('rd.id_comprobante') as $id) {
                         $cola->completado((int) $id);
@@ -239,11 +278,13 @@ class ResumenDiarioBeta
             ->leftJoin('tbl_series as so', 'so.id', '=', 'original.id_serie')
             ->where('c.fecha_emision', '>=', $fecha.' 00:00:00')->where('c.fecha_emision', '<', $manana.' 00:00:00')
             ->where('e.activo', true)->where('c.estado', 1)->where('c.moneda', 'PEN')->whereNotNull('c.ruta_xml')
-            ->whereIn(DB::raw('COALESCE(original.id, c.id)'), EnviarComprobanteBeta::consultaComprobantesDePrueba())
+            ->when($this->produccion(),
+                fn ($q) => $q->where('c.tipo', 3)->where('s.serie', 'B001')->where('c.ruta_xml', 'like', 'produccion/%'),
+                fn ($q) => $q->whereIn(DB::raw('COALESCE(original.id, c.id)'), EnviarComprobanteBeta::consultaComprobantesDePrueba()))
             ->whereExists(function ($q) {
                 $q->selectRaw('1')->from('tbl_comprobante_ventas as cv')->join('tbl_ventas as v', 'v.id', '=', 'cv.id_venta')
                     ->whereRaw('cv.id_comprobante = COALESCE(original.id, c.id)')
-                    ->where('v.estado', 1)->whereNull('v.id_cierre');
+                    ->where('v.estado', 1)->when(! $this->produccion(), fn ($v) => $v->whereNull('v.id_cierre'));
             })
             ->where(function ($q) {
                 $q->where('c.tipo', 3)->orWhere(function ($notas) {
@@ -319,11 +360,23 @@ class ResumenDiarioBeta
         $mes = substr($fecha, 0, 7);
         $carpeta = $resumen->tipo === 'RA' ? 'bajas' : 'resumenes';
 
-        return "beta/{$resumen->ruc}/$mes/$carpeta/$fecha/".($cdr ? 'R-' : '').$this->nombreResumen($resumen);
+        $entorno = $this->produccion() ? 'produccion' : 'beta';
+
+        return "$entorno/{$resumen->ruc}/$mes/$carpeta/$fecha/".($cdr ? 'R-' : '').$this->nombreResumen($resumen);
+    }
+
+    private function verificarFecha(string $fecha): void
+    {
+        $hoy = now('America/Lima');
+        abort_unless($fecha <= $hoy->toDateString() && $fecha >= $hoy->subDays(7)->toDateString(),
+            409, 'La fecha requiere revisión del plazo de envío del resumen.');
     }
 
     private function mensajeError(Throwable $error): string
     {
+        if ($this->produccion()) {
+            return 'Sin confirmación de SUNAT. Si hay ticket, vuelve a consultarlo. Sin ticket, verifica el envío antes de repetirlo.';
+        }
         if ($error instanceof ConnectionException) {
             return 'No se obtuvo respuesta de SUNAT Beta. Verifica la conexión y el estado antes de reenviar.';
         }

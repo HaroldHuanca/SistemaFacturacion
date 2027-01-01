@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Models\User;
+use App\Modules\Inventario\Application\AjustarExistencia;
 use App\Modules\Facturacion\Application\ConfiguracionFiscal;
 use App\Modules\Productos\Infrastructure\CatalogoFiltradoLegacy;
 use Brick\Math\BigDecimal;
@@ -17,9 +19,10 @@ class ImportarCatalogoProduccion extends Command
         {--archivo=legacy/bdtienda_filtrada.sql : Respaldo SQL privado}
         {--base= : Confirma el nombre exacto de la conexión de destino}
         {--validacion : Permite únicamente una base aislada tienda_prueba_catalogo}
+        {--apertura-provisional : Solo productos nuevos, saldo inicial 50 y mínimo 10 en Tienda principal}
         {--aplicar : Escribe el catálogo después de verificar el destino}';
 
-    protected $description = 'Previsualiza o importa el catálogo filtrado de producción sin mover inventario ni operaciones';
+    protected $description = 'Previsualiza o importa el catálogo filtrado de producción con apertura provisional opcional';
 
     public function handle(CatalogoFiltradoLegacy $origen, ConfiguracionFiscal $configuracion): int
     {
@@ -62,6 +65,11 @@ class ImportarCatalogoProduccion extends Command
             throw new InvalidArgumentException('Aplica las migraciones V3 y comprueba los catálogos de Tienda principal.');
         }
 
+        $actor = null;
+        if ($this->option('apertura-provisional')) {
+            $actor = DB::table('tbl_usuarios')->where(['rol' => User::ADMINISTRADOR, 'activo' => true])->lockForUpdate()->sole()->id;
+            $this->info('Solo productos nuevos: apertura provisional de 50 unidades y mínimo 10. Se conserva todo saldo existente.');
+        }
         $categorias = [];
         $nuevos = 0;
         foreach ($productos as $fila) {
@@ -93,6 +101,14 @@ class ImportarCatalogoProduccion extends Command
                 $datos['motivo_revision'] = $fila['afectacion'] === 'POR_REVISAR' ? 'Tributación desactivada en el catálogo filtrado' : null;
                 $id = DB::table('tbl_productos')->insertGetId($datos);
                 DB::table('tbl_presentaciones')->insert($presentacion + ['id_producto' => $id]);
+                if ($actor !== null) {
+                    app(AjustarExistencia::class)->ejecutar($id, $almacen->id, $actor, [
+                        'cantidad' => '50.000', 'ultimo_movimiento' => 0,
+                        'motivo' => 'Apertura provisional por importación. Pendiente de conteo físico.',
+                    ]);
+                    DB::table('tbl_existencias')->where(['id_producto' => $id, 'id_almacen' => $almacen->id])
+                        ->update(['stock_minimo' => '10.000']);
+                }
             }
         }
 

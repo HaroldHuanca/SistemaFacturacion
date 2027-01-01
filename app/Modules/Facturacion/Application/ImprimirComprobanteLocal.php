@@ -13,14 +13,14 @@ class ImprimirComprobanteLocal
 {
     public function __construct(private ArchivosComprobante $archivos) {}
 
-    public function generar(string $xml, string $papel): string
+    public function generar(string $xml, string $papel, bool $produccion = false): string
     {
-        [$documento, $detalles] = $this->leer($xml);
+        [$documento, $detalles] = $this->leer($xml, $produccion);
 
         return $this->archivos->pdf($documento, $detalles, $papel);
     }
 
-    public function leer(string $xml): array
+    public function leer(string $xml, bool $produccion = false): array
     {
         $dom = new DOMDocument;
         abort_unless($dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING), 409,
@@ -59,6 +59,7 @@ class ImprimirComprobanteLocal
         }
 
         return [[
+            'produccion' => $produccion,
             'tipo' => $nota ? 7 : (int) $leer('cbc:InvoiceTypeCode', $raiz), 'serie' => $serie, 'correlativo' => $correlativo,
             'fecha' => new DateTimeImmutable(
                 $leer('cbc:IssueDate', $raiz).' '.$leer('cbc:IssueTime', $raiz), new DateTimeZone('America/Lima')

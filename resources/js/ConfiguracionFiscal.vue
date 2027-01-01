@@ -27,6 +27,7 @@ type Estado = {
     ultimo_b001: number | null
     preparado_en: string | null
     siguientes: { B001: number | null; F001: number | null }
+    produccion_activa: boolean
     activar_disponible: boolean
     motivo_activacion: string
 }
@@ -40,6 +41,8 @@ const claveCertificado = ref('')
 const usuarioSol = ref('')
 const claveSol = ref('')
 const ultimoBoleta = ref<number | ''>('')
+const canalConfirmado = ref(false)
+const ultimoRc = ref<number | ''>('')
 const corteConfirmado = ref(false)
 const ocupado = ref(false)
 const error = ref('')
@@ -62,6 +65,11 @@ async function solicitar(ruta = '', metodo = 'GET', datos?: FormData | object) {
         method: metodo, headers, body: datos instanceof FormData ? datos : datos ? JSON.stringify(datos) : undefined,
     })
     if (respuesta.redirected) throw new Error('Tu sesión ha terminado.')
+    if (respuesta.status === 413) throw new Error('El archivo supera el límite de carga del servidor.')
+    if (respuesta.status === 419) throw new Error('La sesión venció. Recarga la página e inicia sesión de nuevo.')
+    if (!respuesta.headers.get('content-type')?.includes('application/json')) {
+        throw new Error(`Respuesta inesperada del servidor (HTTP ${respuesta.status}). Recarga la página para comprobar el estado.`)
+    }
     const resultado = await respuesta.json()
     if (!respuesta.ok) {
         const detalles = Object.values(resultado.errors ?? {}).flat().join(' ')
@@ -83,7 +91,8 @@ async function cargar() {
 async function confirmar(ruta: string, metodo: string, titulo: string, datos: FormData | object, resultado: string, texto?: string) {
     if (ocupado.value) return false
     const confirmacion = await Swal.fire<string>({
-        title: titulo, text: texto, input: 'password', inputLabel: 'Contraseña de tu cuenta de administrador',
+        title: titulo, text: texto, input: 'password', inputAutoTrim: false,
+        inputLabel: 'Contraseña con la que iniciaste sesión en esta aplicación de facturación',
         inputAttributes: { autocomplete: 'current-password', maxlength: '255' },
         inputValidator: valor => valor.length ? undefined : 'Ingresa tu contraseña para confirmar.',
         showCancelButton: true, confirmButtonText: 'Confirmar', cancelButtonText: 'Cancelar',
@@ -106,15 +115,24 @@ async function confirmar(ruta: string, metodo: string, titulo: string, datos: Fo
 }
 
 async function guardarCertificado() {
-    if (!archivo.value) return
+    if (!archivo.value || ocupado.value) return
+    error.value = ''
+    mensaje.value = ''
     const datos = new FormData()
     datos.append('certificado', archivo.value)
     datos.append('password_certificado', claveCertificado.value)
-    if (await confirmar('/certificado', 'POST', 'Guardar certificado', datos, 'Certificado guardado.')) {
+    const guardado = await confirmar('/certificado', 'POST', 'Guardar certificado', datos, 'Certificado guardado.')
+    claveCertificado.value = ''
+    if (guardado) {
         archivo.value = undefined
         if (certificado.value) certificado.value.value = ''
+        const actual = estado.value?.certificado
+        await Swal.fire(actual?.disponible
+            ? { icon: 'success', title: 'Certificado guardado', text: 'Vence el ' + actual.vence_en.slice(0, 10) + '.' }
+            : { icon: 'warning', title: 'Certificado sin verificar', text: 'El servidor no encuentra el archivo guardado.' })
+    } else if (error.value) {
+        await Swal.fire({ icon: 'error', title: 'No se pudo confirmar la carga', text: error.value })
     }
-    claveCertificado.value = ''
 }
 
 async function guardarSol() {
@@ -140,7 +158,7 @@ onMounted(cargar)
     <main class="mx-auto max-w-6xl space-y-5 pb-12">
         <header class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="text-2xl font-semibold">Configuración fiscal</h1>
-            <span v-if="estado" class="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-950">Producción desactivada</span>
+            <span v-if="estado" class="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-950">{{ estado.produccion_activa ? 'Producción B001 activa' : 'Producción desactivada' }}</span>
         </header>
         <p v-if="error" role="alert" class="rounded-lg bg-red-50 p-3 text-red-900">{{ error }}</p>
         <p v-if="mensaje" role="status" class="rounded-lg bg-teal-50 p-3 text-teal-900">{{ mensaje }}</p>
@@ -212,7 +230,7 @@ onMounted(cargar)
                 <h2 class="text-lg font-semibold">Series y correlativos</h2>
                 <p class="my-2 text-sm text-slate-600">Fecha prevista de inicio {{ fechaCorte }}. Confirma el último número asignado cuando termine la emisión en el sistema anterior.</p>
                 <p v-if="estado.preparado_en" class="my-2 text-sm font-medium text-teal-800">Series preparadas el {{ estado.preparado_en }}.</p>
-                <form class="space-y-4" @submit.prevent="preparar">
+                <form v-if="!estado.produccion_activa" class="space-y-4" @submit.prevent="preparar">
                     <div class="grid items-end gap-4 sm:grid-cols-3">
                         <label class="block text-sm">Último número asignado en B001
                             <input v-model.number="ultimoBoleta" class="access-input mt-1" type="number" min="0" max="99999998" step="1"
@@ -234,8 +252,21 @@ onMounted(cargar)
             <section class="rounded-xl border border-slate-200 bg-white p-5">
                 <h2 class="text-lg font-semibold">Envío a producción</h2>
                 <p class="my-2 text-sm text-slate-600">{{ estado.motivo_activacion }}</p>
-                <Accion icono="enviar" etiqueta="Activar producción" texto estilo="peligro" :disabled="ocupado || !estado.activar_disponible"
-                    @click="confirmar('/activar', 'POST', 'Activar producción', {}, 'Producción activada.')" />
+                <div v-if="estado.produccion_activa" class="flex flex-wrap gap-4 text-teal-800 underline">
+                    <a href="/ventas/historial">Enviar boletas individuales</a>
+                    <a href="/ventas/resumenes">Revisar resúmenes diarios</a>
+                </div>
+                <div v-else-if="estado.activar_disponible" class="space-y-4">
+                    <label class="block">Último correlativo RC de hoy en el sistema anterior (0 si no hubo)
+                        <input v-model.number="ultimoRc" class="access-input" type="number" min="0" max="99998" required>
+                    </label>
+                    <label class="flex gap-2"><input type="checkbox" v-model="canalConfirmado">
+                        Confirmo que puedo usar SEE del contribuyente directo sin OSE, que concilié los pendientes del Facturador y que la próxima boleta es B001-{{ estado.siguientes.B001 }}.
+                    </label>
+                    <Accion icono="enviar" etiqueta="Activar producción B001" texto estilo="peligro"
+                        :disabled="ocupado || !canalConfirmado || ultimoRc === '' || !estado.siguientes.B001"
+                        @click="confirmar('/activar', 'POST', 'Activar boletas reales', { see_directo: canalConfirmado, ultimo_rc: ultimoRc, siguiente: estado.siguientes.B001 }, 'Producción activada.', 'El envío individual se confirma en Historial de ventas.')" />
+                </div>
             </section>
         </template>
     </main>

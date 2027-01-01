@@ -9,6 +9,6 @@
     @vite('resources/js/app.ts')
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900">
-    <div id="resumenes-diarios"></div>
+    <div id="resumenes-diarios" data-produccion="{{ app(\App\Modules\Facturacion\Application\ConfiguracionFiscal::class)->baseProduccion() ? '1' : '0' }}"></div>
 </body>
 </html>

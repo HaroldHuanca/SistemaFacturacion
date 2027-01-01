@@ -14,7 +14,7 @@ class GenerarComprobanteLocal
 
     public function generar(int $ventaId, int $serieId, int $tipo, object $cliente, string $fecha, BigDecimal $total, bool $agrupar = false): int
     {
-        app(ConfiguracionFiscal::class)->comprobarEmisionPermitida();
+        app(ConfiguracionFiscal::class)->comprobarEmisionPermitida($tipo);
         $serie = DB::table('tbl_series as s')->join('tbl_empresa as e', 'e.id', '=', 's.id_empresa')
             ->where(['s.id' => $serieId, 's.tipo' => $tipo, 's.activo' => true, 'e.activo' => true])
             ->lockForUpdate()->first(['e.*', 's.id_empresa', 's.serie', 's.contador']);
@@ -23,6 +23,10 @@ class GenerarComprobanteLocal
         abort_unless(preg_match('/\A[0-9]{11}\z/', $serie->ruc) && trim($serie->razon_social) !== '',
             422, 'Completa el RUC y la razón social del emisor en la configuración de la tienda.');
 
+        if (app(ConfiguracionFiscal::class)->baseProduccion()) {
+            abort_unless($serie->serie === 'B001' && substr($fecha, 0, 10) === now('America/Lima')->toDateString(),
+                409, 'Solo se admite B001 con fecha de emisión de hoy.');
+        }
         $receptor = $this->datos->receptor($cliente, $tipo, $total);
         $ultimo = DB::table('tbl_comprobantes')->where('id_serie', $serieId)->max('correlativo');
         $numero = max((int) $ultimo, (int) $serie->contador) + 1;

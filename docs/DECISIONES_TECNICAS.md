@@ -1,5 +1,6 @@
 # Decisiones técnicas
 
+- Al importar un PKCS#12 con cifrado antiguo se habilita el proveedor legacy solo para un proceso local de /usr/bin/php con la extensión OpenSSL integrada. El proceso recibe la contraseña y el archivo por entrada estándar y devuelve una copia cifrada con la misma contraseña. La aplicación verifica la copia con su configuración habitual antes de guardarla y conserva los controles de RUC, vigencia y clave privada. Los archivos compatibles se guardan sin conversión.
 - La identidad del lector USB se calcula a partir del fabricante, modelo, interfaz y número de serie o puerto. Laravel reconoce las huellas anteriores anunciadas por el adaptador sin cambiar IDs ni relaciones. Tras reconectar, el adaptador abre únicamente equipos vinculados que tengan acceso en Linux. [Lectores USB](LECTORES_USB.md#reinicio-y-vínculos-anteriores).
 
 
@@ -68,3 +69,13 @@ La cola Beta crea una entrada por comprobante firmado dentro de la transacción 
 ### Configuración fiscal y corte a producción
 
 El administrador guarda los datos del emisor por separado de la preparación de sus series. La preparación requiere una base de producción identificada explícitamente, el último B001 asignado en el sistema anterior y confirmación con la contraseña de la cuenta local. Los correlativos se aplican bajo bloqueo y nunca se disminuyen. El certificado se conserva en un disco privado y sus credenciales se cifran. La activación se mantiene bloqueada hasta integrar el transporte y el trabajador de producción.
+
+## Boletas en producción y apertura provisional
+
+La migración incremental añade a la configuración fiscal la fecha de activación del envío directo y el último correlativo RC del día del corte. La preparación de B001 no implica activar. Las boletas firmadas pendientes y los resúmenes existentes son la cola persistente. La transmisión requiere acción del administrador y la aceptación se determina por CDR. Se separan rutas, credenciales y archivos de producción y Beta. El alcance inicial es B001 por resumen diario. Las operaciones pendientes de otro emisor o sistema no se recrean.
+
+La apertura provisional aplica únicamente a productos nuevos del importador con la opción explícita. El movimiento INICIAL identifica la estimación de 50 unidades y el mínimo es 10. El conteo físico se concilia por ajustes posteriores.
+
+## Envío individual B001
+
+Se agrega tbl_envios_boletas_produccion con una fila por comprobante, clave compartida con tbl_comprobantes, administrador, fecha, resultado, código, detalle y referencia con SHA-256 al CDR. El envío manual usa sendBill. Antes del transporte se reserva la boleta en estado POR_CONFIRMAR bajo el bloqueo de generación de RC. Un intento individual impide incluir la boleta en RC y viceversa. La respuesta incierta requiere conciliación, sin retransmisión automática.

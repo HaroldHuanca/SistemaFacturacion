@@ -58,6 +58,19 @@ class ImportarCatalogoProduccionTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_apertura_provisional_solo_afecta_productos_nuevos(): void
+    {
+        DB::table('tbl_usuarios')->insert(['nombre_usuario' => 'fixture', 'contrasena' => 'inutilizable', 'rol' => 1]);
+        $opciones = $this->opciones() + ['--apertura-provisional' => true];
+        $this->artisan('tienda:importar-catalogo-produccion', $opciones)->assertSuccessful();
+        $this->assertDatabaseCount('tbl_existencias', 0);
+        for ($i = 0; $i < 2; $i++) {
+            $this->artisan('tienda:importar-catalogo-produccion', $opciones + ['--aplicar' => true])->assertSuccessful();
+        }
+        $this->assertSame(3, DB::table('tbl_existencias')->where(['cantidad' => 50, 'stock_minimo' => 10])->count());
+        $this->assertDatabaseCount('tbl_movimientos_inventario', 3);
+    }
+
     public function test_previsualiza_y_aplica_solo_catalogo_con_reglas_de_tributacion(): void
     {
         $this->artisan('tienda:importar-catalogo-produccion', $this->opciones())->assertSuccessful();

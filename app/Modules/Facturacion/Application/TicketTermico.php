@@ -21,7 +21,7 @@ class TicketTermico
         if ($doc['tipo'] === 7) {
             $salida .= $this->linea('Referencia: '.$doc['folio_original']).$this->linea($doc['motivo']);
         }
-        $salida .= "VISTA PREVIA - SIN ENVIO A SUNAT\n\x1bE\x00\x1ba\x00";
+        $salida .= (! empty($doc['produccion']) ? "VISTA PREVIA - VER HISTORIAL" : "VISTA PREVIA - SIN ENVIO A SUNAT")."\n\x1bE\x00\x1ba\x00";
         $salida .= $doc['fecha']->format('d/m/Y H:i')."\n";
         $salida .= $this->linea('Cliente: '.$doc['receptor']['nombre']);
         if ($doc['receptor']['tipo'] !== '0') {

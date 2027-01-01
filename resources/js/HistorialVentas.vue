@@ -10,7 +10,8 @@ import Swal from 'sweetalert2'
 import { confirmar } from './feedback'
 
 type RespuestaBeta = { fecha_resumen?: string | null; resultado: string; codigo: string | null; mensaje: string | null }
-type Venta = { envio_por_cola?: boolean; baja_beta: BajaFiscal | null; puede_baja_beta: boolean; folio: string | null; motivo_nota: string | null; id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; beta_producto_no_admitido: boolean; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
+type Individual = { resultado: string; codigo?: string; mensaje: string; cdr?: boolean }
+type Venta = { individual?: Individual; puede_enviar_individual?: boolean; envio_por_cola?: boolean; baja_beta: BajaFiscal | null; puede_baja_beta: boolean; folio: string | null; motivo_nota: string | null; id: number; id_cierre: number | null; fecha_hora: string; cliente: string | null; estado: string; estado_fiscal: string; lineas: number; directa_vigente: number; enviable_beta: number; beta_producto_no_admitido: boolean; total: string; cobrado: string; reembolsado: string; comprobante: number | null; respuesta_beta: RespuestaBeta | null }
 const columnas = ['Venta', 'Comprobante', 'Fecha', 'Cliente', 'Líneas', 'Total', 'Cobrado', 'Estado', 'Estado fiscal', 'Acciones']
 const estadosBeta: Record<string, { titulo: string; icono: 'success' | 'warning' | 'error' | 'info'; clase: string }> = {
     aceptado: { titulo: 'Enviado a SUNAT Beta', icono: 'success', clase: 'text-teal-800' },
@@ -53,6 +54,40 @@ async function reenviarPendientes() {
 function mostrarRespuestaBeta(respuesta: RespuestaBeta) {
     const estado = estadoBeta(respuesta.resultado)
     return Swal.fire({ title: estado.titulo, icon: estado.icono, text: [respuesta.codigo, respuesta.mensaje].filter(Boolean).join(' · ') })
+}
+
+function mostrarIndividual(folio: string | null, respuesta: Individual) {
+    const titulos: Record<string, string> = {
+        aceptado: 'Aceptada sin observaciones en el CDR', observado: 'Aceptada con observaciones',
+        rechazado: 'Rechazada', error_soap: 'Error SOAP sin CDR', incierto: 'Envío por confirmar',
+    }
+    return Swal.fire({
+        titleText: folio + ' · ' + (titulos[respuesta.resultado] ?? 'Revisar respuesta'),
+        icon: respuesta.resultado === 'aceptado' ? 'success' : 'warning',
+        text: [respuesta.codigo, respuesta.mensaje].filter(Boolean).join(' · '),
+    })
+}
+
+async function enviarIndividual(venta: Venta) {
+    if (!venta.puede_enviar_individual || ocupado.value) return
+    if (!await confirmar('Enviar boleta real a SUNAT', venta.folio + ' · S/ ' + venta.total +
+        '. Confirma que revisaste el XML y que esta venta no se emitió en otro sistema.', 'Enviar solo esta boleta')) return
+    ocupado.value = true
+    try {
+        const respuesta = await fetch('/api/v1/comprobantes/' + venta.comprobante + '/sunat-produccion', {
+            method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify({ confirmar_produccion: true, folio: venta.folio }),
+        })
+        const datos = await respuesta.json()
+        if (!respuesta.ok) throw new Error(datos.message ?? 'Revisa el estado de la boleta.')
+        await mostrarIndividual(venta.folio, datos)
+    } catch (fallo) {
+        await Swal.fire({ title: 'Verifica el historial antes de repetir', icon: 'warning',
+            text: fallo instanceof Error ? fallo.message : 'No se pudo confirmar el envío.' })
+    } finally {
+        ocupado.value = false
+        await cargar(historial.value?.current_page)
+    }
 }
 
 async function enviarBeta(comprobante: number) {
@@ -197,6 +232,12 @@ watch(() => [colaSunat.value?.pendientes, colaSunat.value?.en_cola, colaSunat.va
                                 <Accion v-if="Number(venta.directa_vigente) && Number(venta.cobrado) === 0"
                                     icono="pago" etiqueta="Pago recibido" texto :disabled="ocupado" @click="cobrar(venta)" />
                                 <template v-if="venta.comprobante">
+                                    <Accion v-if="venta.puede_enviar_individual" icono="enviar" etiqueta="Enviar individual a SUNAT" texto
+                                        :disabled="ocupado" @click="enviarIndividual(venta)" />
+                                    <Accion v-if="venta.individual" icono="estado" etiqueta="Ver respuesta SUNAT" texto
+                                        @click="mostrarIndividual(venta.folio, venta.individual)" />
+                                    <Accion v-if="venta.individual?.cdr" icono="descargar" etiqueta="Descargar CDR" texto
+                                        :href="'/api/v1/comprobantes/' + venta.comprobante + '/sunat-produccion/cdr'" />
                                     <ComprobanteAcciones :comprobante="venta.comprobante" />
                                     <div class="acciones">
                                         <BajaFiscalAcciones :comprobante="venta.comprobante" :baja="venta.baja_beta" :elegible="venta.puede_baja_beta"

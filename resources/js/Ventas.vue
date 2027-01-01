@@ -14,6 +14,7 @@ type Presentacion = { id: number; nombre: string; codigo_barras: string | null; 
 type Cliente = { id: number; nombre: string; documento: string | null; tipo_documento: number }
 type Fila = Presentacion & { producto: string; cantidad: string }
 const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
+const produccion = document.getElementById('ventas')?.dataset.produccion === '1'
 const tipo = ref<'boleta' | 'factura'>('boleta')
 type Serie = { id: number; tipo: number; serie: string; emisor: string; siguiente: number | null }
 type SolicitudVenta = { solicitud_id: string; cliente: number | null; tipo: number; serie: number | null;
@@ -147,7 +148,7 @@ async function registrar() {
             serie: serie.value?.id ?? null,
             lineas: filas.value.map(fila => ({ presentacion: fila.id, cantidad: fila.cantidad, precio: fila.precio_venta })),
         }
-        if (!await confirmar('Registrar venta', 'Confirma que recibiste S/ ' + total.value + ' en efectivo.', 'Registrar venta')) return
+        if (!await confirmar(produccion ? 'Registrar venta y firmar boleta real' : 'Registrar venta', 'Confirma que recibiste S/ ' + total.value + ' en efectivo.', 'Registrar venta')) return
         sessionStorage.setItem(clavePendiente, JSON.stringify(solicitud))
         pendiente.value = solicitud
     }
@@ -195,7 +196,7 @@ onMounted(() => run(async () => {
             <section class="caja-panel grid gap-3">
                 <label>Comprobante
                     <select v-model="tipo" class="access-input">
-                        <option value="boleta">Boleta</option><option value="factura">Factura</option>
+                        <option value="boleta">Boleta</option><option v-if="!produccion" value="factura">Factura</option>
                     </select>
                 </label>
                 <label>Serie
@@ -207,7 +208,7 @@ onMounted(() => run(async () => {
                 <p v-if="serie?.siguiente != null" class="text-sm text-slate-600">
                     Próximo correlativo al emitir <strong>{{ serie.siguiente }}</strong>
                 </p>
-                <p class="text-sm text-slate-600">Se genera una vista previa local del comprobante.</p>
+                <p class="text-sm text-slate-600">{{ produccion ? 'Boleta real. Registra solo ventas que no estén ingresadas en otro sistema. El administrador puede enviarla individualmente desde Historial de ventas o incluirla en un resumen.' : 'Se genera una vista previa local del comprobante.' }}</p>
                 <p v-if="!serie" class="text-sm text-red-800">Activa una serie del tipo seleccionado para registrar.</p>
                 <BusquedaSugerida etiqueta="Buscar cliente" :buscar="buscarClientes" :texto="item => item.nombre + (item.documento ? ' · ' + item.documento : '')"
                     @seleccionar="cliente = $event" @error="error = $event" />

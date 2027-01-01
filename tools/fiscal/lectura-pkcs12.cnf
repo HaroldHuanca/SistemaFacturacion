@@ -1,0 +1,11 @@
+# Exclusivo del proceso local de importación.
+openssl_conf = init
+[init]
+providers = providers
+[providers]
+default = normal
+legacy = anterior
+[normal]
+activate = 1
+[anterior]
+activate = 1

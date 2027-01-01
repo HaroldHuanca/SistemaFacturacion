@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 class ConfiguracionFiscal
 {
@@ -30,6 +29,12 @@ class ConfiguracionFiscal
             $series[$codigo] = $ultimo >= 99999999 ? null : $ultimo + 1;
         }
 
+        $activo = $this->baseProduccion() && ! empty($config->activado_en);
+        $listo = $this->baseProduccion() && $this->fechaHabilitada() && ! empty($config->preparado_en)
+            && $config->ruc_sol === $ruc && $config->usuario_sol && $config->clave_sol
+            && $config->ruc_certificado === $ruc && $config->certificado_expira_en > now('America/Lima')->toDateTimeString()
+            && $config->ruta_certificado && Storage::disk('certificados_fiscales')->exists($config->ruta_certificado);
+
         return [
             'emisor' => $emisor,
             'emisor_guardado' => $guardado,
@@ -45,8 +50,10 @@ class ConfiguracionFiscal
             'ultimo_b001' => $config?->ultimo_b001,
             'preparado_en' => $config?->preparado_en,
             'siguientes' => $series,
-            'activar_disponible' => false,
-            'motivo_activacion' => 'El envío de producción aún no está integrado. La preparación no transmite comprobantes.',
+            'produccion_activa' => $activo,
+            'activar_disponible' => $listo && ! $activo,
+            'motivo_activacion' => $activo ? 'B001 activa. Envía cada boleta y consulta su CDR en Historial de ventas, o usa Resúmenes diarios.'
+                : 'Solo boletas B001 del SEE del contribuyente. La activación habilita documentos reales. Los resúmenes se envían por separado.',
         ];
     }
 
@@ -72,6 +79,7 @@ class ConfiguracionFiscal
     {
         DB::transaction(function () use ($emisor, $actor) {
             $config = $this->bloquear();
+            abort_if(! empty($config->activado_en), 409, 'El emisor está activo. Revisa el cambio con el administrador técnico.');
             $anterior = $config->emisor ? json_decode($config->emisor, true, flags: JSON_THROW_ON_ERROR) : [];
             if ($emisor == $anterior) {
                 return;
@@ -94,18 +102,14 @@ class ConfiguracionFiscal
             $anterior = DB::transaction(function () use ($archivo, $clave, $actor, $ruta, $disco) {
                 $config = $this->bloquear();
                 $emisor = $this->emisor($config);
-                $certificado = [];
-                if (! @openssl_pkcs12_read($archivo, $certificado, $clave) || ! isset($certificado['cert'], $certificado['pkey'])
-                    || ! openssl_x509_check_private_key($certificado['cert'], $certificado['pkey'])) {
-                    throw ValidationException::withMessages(['certificado' => 'El archivo o su contraseña no permiten abrir el certificado con su clave privada.']);
-                }
+                $certificado = CertificadoPkcs12::leer($archivo, $clave);
                 $info = openssl_x509_parse($certificado['cert']);
                 abort_unless($info && $info['validFrom_time_t'] <= time() && $info['validTo_time_t'] > time(),
                     422, 'El certificado debe estar vigente.');
                 $identidad = json_encode($info['subject'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
                 abort_unless(preg_match('/(?<![0-9])'.preg_quote($emisor['ruc'], '/').'(?![0-9])/', $identidad),
                     422, 'El RUC del emisor debe figurar en el titular del certificado.');
-                abort_unless($disco->put($ruta, $archivo), 503, 'No se pudo guardar el certificado en el servidor.');
+                abort_unless($disco->put($ruta, $certificado['archivo']), 503, 'No se pudo guardar el certificado en el servidor.');
                 DB::table(self::TABLA)->where('id', 1)->update([
                     'ruta_certificado' => $ruta, 'ruc_certificado' => $emisor['ruc'],
                     'certificado_expira_en' => (new DateTimeImmutable('@'.$info['validTo_time_t']))->setTimezone(new DateTimeZone('America/Lima'))->format('Y-m-d H:i:s'),
@@ -131,6 +135,7 @@ class ConfiguracionFiscal
         $this->exigirBase();
         DB::transaction(function () use ($usuario, $clave, $actor) {
             $emisor = $this->emisor($this->bloquear());
+            abort_if(str_starts_with($usuario, $emisor['ruc']), 422, 'Ingresa solo el nombre de usuario secundario, sin el RUC.');
             DB::table(self::TABLA)->where('id', 1)->update([
                 'ruc_sol' => $emisor['ruc'],
                 'usuario_sol' => Crypt::encryptString($usuario), 'clave_sol' => Crypt::encryptString($clave),
@@ -146,6 +151,7 @@ class ConfiguracionFiscal
         DB::transaction(function () use ($ultimoBoleta, $actor) {
             $config = $this->bloquear();
             $emisor = $this->emisor($config);
+            abort_if(! empty($config->activado_en), 409, 'La numeración de producción ya está activa.');
             $empresa = DB::table('tbl_empresa')->where('ruc', $emisor['ruc'])->lockForUpdate()->first();
             abort_if(DB::table('tbl_empresa')->where('ruc', '<>', $emisor['ruc'])->where('activo', true)->exists(),
                 409, 'La base tiene otro emisor activo. Revisa el emisor antes de preparar las series.');
@@ -165,16 +171,46 @@ class ConfiguracionFiscal
         }, 3);
     }
 
-    public function comprobarEmisionPermitida(): void
+    public function activa(): bool
     {
-        abort_if($this->baseProduccion(), 409, 'La emisión fiscal está bloqueada mientras el envío de producción no esté integrado y activado.');
+        return $this->baseProduccion() && ! empty(DB::table(self::TABLA)->find(1)?->activado_en);
     }
 
-    public function activar(): never
+    public function comprobarEmisionPermitida(int $tipo = 7): void
+    {
+        if ($this->baseProduccion()) {
+            abort_unless($tipo === 3 && $this->activa(), 409, 'Se requiere producción activa y una boleta B001.');
+        }
+    }
+
+    public function activar(int $actor, int $ultimoRc, int $siguiente): void
     {
         $this->exigirBase();
-        abort_unless($this->fechaHabilitada(), 409, 'Aún no se alcanzó la fecha de inicio.');
-        abort(409, 'El envío de producción aún no está integrado. Las series preparadas se pueden revisar sin enviar comprobantes.');
+        DB::transaction(function () use ($actor, $ultimoRc, $siguiente) {
+            $config = $this->bloquear();
+            $estado = $this->estado();
+            abort_unless($estado['activar_disponible'] && $estado['siguientes']['B001'] === $siguiente,
+                409, 'Verifica el certificado, el usuario SOL, el corte y el siguiente folio.');
+            $ruc = $this->emisor($config)['ruc'];
+            abort_unless(DB::table('tbl_empresa as e')->join('tbl_series as s', 's.id_empresa', '=', 'e.id')
+                ->where(['e.ruc' => $ruc, 'e.activo' => true, 's.activo' => true, 's.tipo' => 3, 's.serie' => 'B001'])
+                ->lockForUpdate()->first(), 409, 'Falta la serie B001 activa.');
+            abort_if(str_starts_with(Crypt::decryptString($config->usuario_sol), $ruc), 409, 'Guarda el usuario SOL sin anteponer el RUC.');
+            Crypt::decryptString($config->clave_sol);
+            Crypt::decryptString($config->clave_certificado);
+            DB::table(self::TABLA)->where('id', 1)->update(['activado_en' => now('America/Lima'), 'ultimo_rc_corte' => $ultimoRc]);
+            $this->auditar($actor, 'ACTIVAR_BOLETAS', ['siguiente_b001' => $siguiente, 'ultimo_rc' => $ultimoRc]);
+        });
+    }
+
+    public function credenciales(string $ruc): object
+    {
+        $this->exigirBase();
+        $config = DB::table(self::TABLA)->find(1);
+        abort_unless(! empty($config->activado_en) && $config->ruc_sol === $ruc && $config->ruc_certificado === $ruc
+            && $this->emisor($config)['ruc'] === $ruc, 409, 'El emisor no coincide con la configuración activa.');
+
+        return $config;
     }
 
     private function prepararSerie(int $empresa, int $tipo, string $codigo, ?int $ultimoAnterior): int
